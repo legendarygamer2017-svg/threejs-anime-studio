@@ -426,7 +426,7 @@ sun.shadow.normalBias=0.02;
 Object.assign(sun.shadow.camera,{left:-9,right:9,top:9,bottom:-9,near:1,far:40});
 scene.add(sun);scene.add(sun.target);
 const rim=new THREE.DirectionalLight(0xffa860,2.2);rim.position.set(-6,4,-6);scene.add(rim);scene.add(rim.target);
-const fill=new THREE.DirectionalLight(0xffe8dc,0.85);fill.position.set(2.5,2.4,6);scene.add(fill);scene.add(fill.target);
+const fill=new THREE.DirectionalLight(0xffe8dc,1.2);fill.position.set(2.5,2.4,6);scene.add(fill);scene.add(fill.target);
 const magicLight=new THREE.PointLight(0xa882ff,0,9,1.8);scene.add(magicLight);
 { // PMREM image-based lighting / reflections (GI approximation, no ray tracing in WebGL)
   const pmrem=new THREE.PMREMGenerator(renderer);
@@ -443,7 +443,7 @@ const magicLight=new THREE.PointLight(0xa882ff,0,9,1.8);scene.add(magicLight);
 const composer=new EffectComposer(renderer,
   new THREE.WebGLRenderTarget(innerWidth,innerHeight,{samples:2,type:THREE.HalfFloatType}));
 composer.addPass(new RenderPass(scene,camera));
-const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth/2,innerHeight/2),0.38,0.75,0.82);
+const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth/2,innerHeight/2),0.30,0.62,0.85);
 composer.addPass(bloom);
 const grade=new ShaderPass({uniforms:{tDiffuse:{value:null},warm:{value:0.35}},
  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
@@ -2500,7 +2500,7 @@ function frame(dt,render=true){
  sun.position.set(snap(x)+6,9,5);sun.target.position.set(snap(x),0.9,0);
  rim.position.set(x-6,4.2,-6);rim.target.position.set(x,1.2,0);
  fill.position.set(x+2.5,2.4,6);fill.target.position.set(x,1.3,0);
- bloom.strength=0.34+cast*0.18;
+ bloom.strength=0.28+cast*0.16;
  // camera shots (smooth, no shake, no constant zoom)
  const look=new THREE.Vector3(x,1.18*heroH,0);let camPos;
  if(state.camera==='close'){camPos=new THREE.Vector3(x+0.42,1.60*heroH,1.35);look.set(x,1.48*heroH,0);}
