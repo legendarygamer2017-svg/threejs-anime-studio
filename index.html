@@ -128,6 +128,17 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
   <option value="wand">Magic wand</option><option value="blades">Floating blades</option>
   <option value="none">None</option>
  </select></div></div>
+ <h3>Clothing part colours</h3>
+ <div class="grid"><div><label>Part</label><select id="clothPartSel">
+  <option value="top">Top / bodice</option><option value="skirt">Skirt</option>
+  <option value="sleeves">Sleeves</option><option value="collar">Collar</option>
+  <option value="belt">Belt / sash</option><option value="cloak">Cloak</option>
+  <option value="trim">Trim / buttons</option><option value="shoes">Shoes</option>
+  <option value="bottoms">Bottoms</option></select></div>
+ <div><label>Colour</label><input type="color" id="clothColor" value="#7a3ac0"
+  style="width:100%;height:38px;padding:2px"></div></div>
+ <div class="row"><button id="clothColorBtn">🎨 Apply to part</button>
+ <button id="clothResetBtn">Reset colours</button></div>
  <h3>World</h3>
  <div class="grid"><div><label>Scene</label>
  <select id="sceneSel">
@@ -137,6 +148,7 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
   <option value="castle">Castle plaza</option><option value="beach">Beach</option>
   <option value="sunset">Sunset field</option><option value="night">Night</option>
   <option value="town">Open-world town</option><option value="interior">House interior</option>
+  <option value="building">🏢 Building (below)</option>
  </select></div><div><label>Weather / effects</label>
  <select id="weatherSel">
   <option value="sparkle" selected>Magic sparkles</option><option value="petals">Petals</option>
@@ -211,6 +223,12 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
  <input type="range" id="sl_hairVolume" min="0.8" max="1.45" step="0.01" value="1">
  <output id="out_hairVolume">1.00</output></div></div></div>
  <h3>Skin &amp; accessories</h3>
+ <label>Skin tone</label><select id="skinToneSel">
+  <option value="porcelain" selected>Porcelain (Korean/Japanese)</option>
+  <option value="fairAsian">Fair Asian</option><option value="warmBeige">Warm beige</option>
+  <option value="tan">Tan</option><option value="deep">Deep</option>
+  <option value="fantasy">Fantasy pale violet</option></select>
+ <div class="sliderRow"><span>Skin texture</span><input type="range" id="sl_skinTex" min="0" max="1" step="0.01" value="0.45"><output id="out_skinTex">0.45</output></div>
  <div class="sliderRow"><span>Makeup</span><input type="range" id="sl_makeup" min="0" max="1" step="0.01" value="0.65"><output id="out_makeup">0.65</output></div>
  <div class="sliderRow"><span>Wrinkles</span><input type="range" id="sl_wrinkles" min="0" max="1" step="0.01" value="0.15"><output id="out_wrinkles">0.15</output></div>
  <div class="grid">
@@ -230,6 +248,25 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
  </select>
  <div class="row"><button id="enterBtn">🚪 Enter building</button>
  <button id="exitBtn">Exit building</button></div>
+ <h3>Buildings — parametric</h3>
+ <label>Building type</label><select id="buildingSel"></select>
+ <div class="sliderRow"><span>Floors</span><input type="range" id="sl_bFloors" min="1" max="10" step="1" value="5"><output id="out_bFloors">5</output></div>
+ <div class="sliderRow"><span>Width (m)</span><input type="range" id="sl_bWidth" min="7" max="16" step="0.5" value="11"><output id="out_bWidth">11</output></div>
+ <div class="grid"><div><label>Style</label><select id="bStyleSel">
+  <option value="modern" selected>Modern</option><option value="classic">Classic columns</option></select></div>
+ <div><label>Wall colour</label><select id="bColorSel">
+  <option value="" selected>Default</option><option value="14737632">Warm cream</option>
+  <option value="10592642">Sky blue</option><option value="12434877">Rose</option>
+  <option value="8431039">Sage</option><option value="6710886">Slate</option></select></div></div>
+ <div class="row"><button id="bExtBtn">🏢 Exterior</button><button id="bIntBtn">🛋 Interior</button></div>
+ <h3>Cloth fit &amp; medium physics</h3>
+ <div class="grid"><div><label>Medium</label><select id="mediumSel">
+  <option value="auto" selected>Auto (scene)</option><option value="air">Air</option>
+  <option value="water">Water (buoyancy)</option></select></div>
+ <div><label>Wetness</label><div class="sliderRow"><span>Wet</span>
+ <input type="range" id="sl_wet" min="0" max="1" step="0.01" value="0"><output id="out_wet">0.00</output></div></div></div>
+ <p class="hint" id="clothInfo">Clothes attach at neck/waist/hips, drape with gravity, collide with body. Water: buoyancy + drag + wet darkening.</p>
+ <p class="hint" id="buildingInfo">Office, guild, church, police, condo, landed, fire, hospital, school, ship, aerospace, plane, mall, station.</p>
  <h3>Render range</h3>
  <div class="grid">
   <div><label>Start (s)</label><input type="number" id="renderStart" min="0" max="30" step="0.5" value="0"></div>
@@ -296,6 +333,7 @@ import {PRESETS,SEX_BASE,PARAM_RANGES,applyCharacterParams} from './character-ge
 import {bodyCapsules,collidePoint,minClearance} from './collision-library.js';
 import {createDamageState,applyDamage,healDamage,tickRecovery,damageModifiers,damageSummary} from './damage-system.js';
 import {SUMMONS,buildPortal} from './summon-library.js';
+import {BUILDINGS,BUILDING_TYPES,buildBuilding,disposeBuilding} from './buildings-library.js';
 const $=id=>document.getElementById(id);
 const state={t:0,playing:true,speed:1,loop:true,camera:'follow',pose:'auto',expr:'smile',
  hair:'long',hairColor:0xffffff,outfit:'black',weapon:'staff',scene:'dungeon',weather:'sparkle',
@@ -709,6 +747,61 @@ const interiorGroup=new THREE.Group();interiorGroup.visible=false;scene.add(inte
     emissive:0xaa7a3a,emissiveIntensity:0.7}));
   shade.position.set(lx,3.25,lz);interiorGroup.add(shade);}
 }
+// ---------- parametric buildings ----------
+const buildingGroup=new THREE.Group();buildingGroup.visible=false;scene.add(buildingGroup);
+window.__buildingGroup=buildingGroup;
+let currentBuilding=null,buildingMode='exterior';
+function rebuildBuilding(){const type=$('buildingSel').value||'office';
+ const col=$('bColorSel').value;
+ if(currentBuilding){buildingGroup.remove(currentBuilding.group);disposeBuilding(currentBuilding);}
+ currentBuilding=buildBuilding(THREE,type,{floors:parseFloat($('sl_bFloors').value),
+  width:parseFloat($('sl_bWidth').value),style:$('bStyleSel').value,
+  ...(col?{color:parseInt(col)}:{})});
+ currentBuilding.group.position.set(0,0,buildingMode==='interior'?0:-7.2);currentBuilding.setMode(buildingMode);
+ buildingGroup.add(currentBuilding.group);
+ $('buildingInfo').textContent=currentBuilding.info+' · '+buildingMode;
+ window.__buildingInfo=currentBuilding.info;}
+function showBuilding(mode){buildingMode=mode;state.scene='building';$('sceneSel').value='building';
+ appliedScene='';if(!currentBuilding)rebuildBuilding();currentBuilding.group.position.z=mode==='interior'?0:-7.2;currentBuilding.setMode(mode);
+ $('buildingInfo').textContent=currentBuilding.info+' · '+mode;}
+{const sel=$('buildingSel');
+ for(const t of BUILDING_TYPES){const o=document.createElement('option');
+  o.value=t;o.textContent=BUILDINGS[t].label;sel.appendChild(o);}
+ sel.value='office';
+ sel.addEventListener('change',()=>{const d=BUILDINGS[sel.value];
+  $('sl_bFloors').value=d.floors;$('out_bFloors').textContent=d.floors;
+  rebuildBuilding();showBuilding(buildingMode);});
+ for(const id of['sl_bFloors','sl_bWidth'])$(id).addEventListener('input',e=>{
+  $('out_'+id.slice(3)).textContent=e.target.value;rebuildBuilding();showBuilding(buildingMode);});
+ for(const id of['bStyleSel','bColorSel'])$(id).addEventListener('change',
+  ()=>{rebuildBuilding();showBuilding(buildingMode);});
+ $('bExtBtn').addEventListener('click',()=>showBuilding('exterior'));
+ $('bIntBtn').addEventListener('click',()=>showBuilding('interior'));
+ rebuildBuilding();}
+$('clothColorBtn').addEventListener('click',()=>
+ setClothColor($('clothPartSel').value,$('clothColor').value));
+$('clothColor').addEventListener('input',e=>
+ setClothColor($('clothPartSel').value,e.target.value));
+$('clothResetBtn').addEventListener('click',()=>{for(const k in clothColors)delete clothColors[k];
+ garmentMats.forEach(m=>m.userData.baseColor.setHex(0xffffff));
+ partMats.trim.color.setHex(0xc8a03a);
+ if(clothMats.tops)clothMats.tops.color.setHex(0xffffff);
+ if(clothMats.bottoms)clothMats.bottoms.color.setHex(0xffffff);
+ if(clothMats.shoes)clothMats.shoes.color.setHex(0xffffff);
+ applyOutfit();status('Clothing colours reset.');});
+$('skinToneSel').addEventListener('change',e=>{skinTone=e.target.value;applySkinTone();});
+$('sl_skinTex').addEventListener('input',e=>{skinTexAmt=parseFloat(e.target.value);
+ $('out_skinTex').textContent=skinTexAmt.toFixed(2);applySkinTone();});
+window.__setSkinTone=(t,amt)=>{skinTone=t;$('skinToneSel').value=t;
+ if(amt!==undefined){skinTexAmt=amt;$('sl_skinTex').value=amt;}applySkinTone();};
+$('mediumSel').addEventListener('change',e=>{medium.mode=e.target.value;});
+$('sl_wet').addEventListener('input',e=>{medium.wet=parseFloat(e.target.value);
+ $('out_wet').textContent=medium.wet.toFixed(2);});
+window.__setMedium=(m,wet)=>{medium.mode=m;$('mediumSel').value=m;
+ if(wet!==undefined){medium.wet=wet;$('sl_wet').value=wet;$('out_wet').textContent=wet.toFixed(2);}};
+window.__showBuilding=(type,mode='exterior')=>{if(type){$('buildingSel').value=type;
+ $('sl_bFloors').value=BUILDINGS[type].floors;$('out_bFloors').textContent=BUILDINGS[type].floors;
+ rebuildBuilding();}showBuilding(mode);};
 // weather particles (soft round sprites, no square flicker)
 const PN=800,pPos=new Float32Array(PN*3),pSeed=[];
 for(let i=0;i<PN;i++)pSeed.push([rnd()*28-14,rnd()*7,rnd()*13-6.5,rnd()*6.28]);
@@ -727,6 +820,7 @@ const SCENES={
  sunset:{bg:0xf2a56a,fog:0xf2c49a,density:0.016,sun:0xff9a4d,si:2.6,hemi:0.8,ground:'grass',plaza:0,path:1,nature:1,forest:0,houses:1,castle:0,dungeon:0,water:0,pond:1,night:0,backdrop:1,lantern:1,warm:0.85},
  night:{bg:0x101c34,fog:0x182842,density:0.02,sun:0x9fb8ff,si:0.8,hemi:0.55,ground:'grass',plaza:0,path:1,nature:1,forest:0,houses:1,castle:0,dungeon:0,water:0,pond:1,night:1,backdrop:0,lantern:1,warm:0.05},
  town:{bg:0x9fc4e0,fog:0xc4dcec,density:0.010,sun:0xffe6bb,si:2.7,hemi:0.95,ground:'stone',plaza:1,path:1,nature:1,forest:0,houses:0,castle:0,dungeon:0,water:0,pond:0,night:0,backdrop:1,lantern:1,warm:0.2,town:1},
+ building:{bg:0x9fc4e0,fog:0xc4dcec,density:0.009,sun:0xffe6bb,si:2.8,hemi:1.0,ground:'grass',plaza:0,path:1,nature:0,forest:0,houses:0,castle:0,dungeon:0,water:0,pond:0,night:0,backdrop:1,lantern:0,warm:0.15,building:1},
  interior:{bg:0x2a2118,fog:0x2a2118,density:0.004,sun:0xffd9a8,si:1.0,hemi:0.9,ground:'stone',plaza:0,path:0,nature:0,forest:0,houses:0,castle:0,dungeon:0,water:0,pond:0,night:0,backdrop:0,lantern:0,warm:0.5,interior:1}};
 let appliedScene='';
 function applyScene(name){if(name===appliedScene)return;appliedScene=name;const P=SCENES[name];
@@ -740,6 +834,7 @@ function applyScene(name){if(name===appliedScene)return;appliedScene=name;const 
  water.visible=!!P.water;pond.visible=!!P.pond;stars.visible=moon.visible=!!P.night;
  backdrop.visible=!!P.backdrop;lanterns.forEach(l=>l.visible=!!P.lantern);
  townGroup.visible=!!P.town;interiorGroup.visible=!!P.interior;
+ if(window.__buildingGroup)window.__buildingGroup.visible=!!P.building;
  grade.uniforms.warm.value=P.warm;}
 function applyWeather(){const w=WEATHER[state.weather];
  particles.visible=state.weather!=='clear';
@@ -752,9 +847,26 @@ const blobShadow=new THREE.Mesh(new THREE.CircleGeometry(0.46,32),
  new THREE.MeshBasicMaterial({map:glowTex,color:0x0a1410,transparent:true,opacity:0.5,depthWrite:false}));
 blobShadow.rotation.x=-Math.PI/2;blobShadow.position.y=0.028;blobShadow.scale.set(1.25,0.85,1);
 scene.add(blobShadow);
-let model=null,bones={},hairJoints=[],faceMeshes=[],hairMats=[],clothMats={};
+let model=null,bones={},hairJoints=[],faceMeshes=[],hairMats=[],clothMats={},skinMats=[];
+const SKIN_TONES={porcelain:{color:0xfff4ec,sheen:0xffd9c8,rough:0.36,clear:0.28},
+ fairAsian:{color:0xffe9d6,sheen:0xffcfae,rough:0.40,clear:0.22},
+ warmBeige:{color:0xf2cf9f,sheen:0xe8b888,rough:0.44,clear:0.16},
+ tan:{color:0xd9a066,sheen:0xc88850,rough:0.46,clear:0.14},
+ deep:{color:0x9a5f38,sheen:0x7a4526,rough:0.48,clear:0.12},
+ fantasy:{color:0xf0e8ff,sheen:0xc9a0ff,rough:0.34,clear:0.34}};
+let skinTone='porcelain',skinTexAmt=0.45;
+function applySkinTone(){const t=SKIN_TONES[skinTone]||SKIN_TONES.porcelain;
+ for(const m of skinMats){m.color.setHex(t.color);m.sheenColor.setHex(t.sheen);
+  m.roughness=t.rough;m.clearcoat=t.clear;m.bumpMap=m.map;m.bumpScale=skinTexAmt*0.6;
+  m.needsUpdate=true;}}
 const coatMat=new THREE.MeshPhysicalMaterial({map:coatTex('black'),roughness:0.52,
  sheen:0.55,sheenColor:new THREE.Color(0x7a5cc9),clearcoat:0.3,clearcoatRoughness:0.5,side:THREE.DoubleSide});
+const partMats={top:coatMat.clone(),skirt:coatMat.clone(),collar:coatMat.clone(),
+ cloak:coatMat.clone(),trim:null,belt:null};
+partMats.trim=new THREE.MeshPhysicalMaterial({color:0xc8a03a,roughness:0.32,metalness:0.75});
+const garmentMats=[partMats.top,partMats.skirt,partMats.collar,partMats.cloak];
+garmentMats.forEach(m=>m.userData.baseColor=new THREE.Color(0xffffff));
+const clothColors={};
 function lathe(parent,profile,mat,seg=52){const pts=profile.map(p=>new THREE.Vector2(Math.max(0.001,p[0]),p[1]));
  const m=new THREE.Mesh(new THREE.LatheGeometry(pts,seg),mat);m.castShadow=true;parent.add(m);return m;}
 function taperedTube(parent,pts,r0,r1,mat,radial=8){
@@ -773,40 +885,42 @@ function taperedTube(parent,pts,r0,r1,mat,radial=8){
  const m=new THREE.Mesh(g,mat);m.castShadow=true;parent.add(m);return m;}
 // embroidered long coat skirt + mandarin collar + frog buttons + sash (overlay garments)
 const garment=new THREE.Group();root.add(garment);
-const skirt=lathe(garment,[[0.248,-0.50],[0.218,-0.36],[0.182,-0.22],[0.158,-0.10],[0.146,0.0],[0.140,0.06],[0.128,0.12]],coatMat,56);
+const skirt=lathe(garment,[[0.208,-0.50],[0.188,-0.36],[0.164,-0.22],[0.146,-0.10],[0.138,0.0],[0.132,0.06],[0.122,0.12]],partMats.skirt,56);
 skirt.scale.set(0.98,1,1.10);skirt.position.y=0.94;
 skirt.userData.base=skirt.geometry.attributes.position.array.slice();
-const hem=new THREE.Mesh(new THREE.TorusGeometry(0.246,0.012,10,56),gold);
+const hem=new THREE.Mesh(new THREE.TorusGeometry(0.206,0.010,10,56),partMats.trim);
 hem.rotation.x=Math.PI/2;hem.scale.set(0.98,1.10,1);hem.position.y=0.445;hem.castShadow=true;garment.add(hem);
-const sash=new THREE.Mesh(new THREE.TorusGeometry(0.164,0.024,12,44),
+const sash=new THREE.Mesh(new THREE.TorusGeometry(0.140,0.019,12,44),
  new THREE.MeshPhysicalMaterial({color:0x241a30,roughness:0.45,sheen:0.8,sheenColor:new THREE.Color(0xa882ff)}));
+partMats.belt=sash.material;
 sash.rotation.x=Math.PI/2;sash.scale.set(0.98,1.10,1);sash.position.y=1.025;sash.castShadow=true;garment.add(sash);
-const buckle=new THREE.Mesh(new THREE.TorusGeometry(0.038,0.011,8,26),gold);
-buckle.position.set(0,1.025,0.182);garment.add(buckle);
-const bodice=lathe(garment,[[0.162,-0.17],[0.132,-0.05],[0.140,0.05],[0.172,0.15],[0.152,0.24],[0.112,0.30]],coatMat,48);
+const buckle=new THREE.Mesh(new THREE.TorusGeometry(0.038,0.011,8,26),partMats.trim);
+buckle.position.set(0,1.025,0.158);garment.add(buckle);
+const bodice=lathe(garment,[[0.142,-0.17],[0.114,-0.05],[0.120,0.05],[0.156,0.15],[0.142,0.24],[0.102,0.30]],partMats.top,48);
 bodice.scale.set(0.96,1,1.08);bodice.position.y=1.06;
-const pelvisBlend=lathe(garment,[[0.150,-0.10],[0.168,-0.02],[0.160,0.06],[0.138,0.13]],coatMat,48);
+const pelvisBlend=lathe(garment,[[0.140,-0.10],[0.156,-0.02],[0.150,0.06],[0.130,0.13]],partMats.skirt,48);
 pelvisBlend.position.y=0.98;pelvisBlend.scale.set(0.92,1,1.04);
 const bustForms=[];
-for(const sd of[-1,1]){const bf=new THREE.Mesh(new THREE.SphereGeometry(0.072,24,18),coatMat);
- bf.position.set(sd*0.060,1.235,0.045);bf.scale.set(0.88,0.98,0.5);
+for(const sd of[-1,1]){const bf=new THREE.Mesh(new THREE.SphereGeometry(0.072,24,18),partMats.top);
+ bf.position.set(sd*0.058,1.235,0.098);bf.scale.set(0.88,0.98,0.42);
  bf.castShadow=true;garment.add(bf);bustForms.push(bf);}
-const collar=lathe(garment,[[0.098,0],[0.088,0.055],[0.082,0.11]],coatMat,36);
+const collar=lathe(garment,[[0.074,0],[0.067,0.055],[0.063,0.11]],partMats.collar,36);
 collar.position.y=1.325;collar.scale.set(0.95,1,1.05);
-const collarTrim=new THREE.Mesh(new THREE.TorusGeometry(0.084,0.008,8,36),gold);
+const collarTrim=new THREE.Mesh(new THREE.TorusGeometry(0.064,0.007,8,36),partMats.trim);
 collarTrim.rotation.x=Math.PI/2;collarTrim.scale.set(0.95,1.05,1);collarTrim.position.y=1.432;garment.add(collarTrim);
+const frogParts=[];
 for(let i=0;i<3;i++){const y=1.295-i*0.10;
- for(const sd of[-1,1]){const frog=new THREE.Mesh(new THREE.SphereGeometry(0.016,12,10),gold);
-  frog.position.set(sd*0.045,y,0.148-i*0.008);frog.scale.set(1.25,0.8,0.7);garment.add(frog);}
- const loop=new THREE.Mesh(new THREE.TorusGeometry(0.028,0.005,6,20),gold);
- loop.position.set(0,y,0.152-i*0.008);loop.scale.set(1.5,0.55,0.6);garment.add(loop);}
+ for(const sd of[-1,1]){const frog=new THREE.Mesh(new THREE.SphereGeometry(0.016,12,10),partMats.trim);
+  frog.position.set(sd*0.045,y,0.140-i*0.008);frog.scale.set(1.25,0.8,0.7);garment.add(frog);frogParts.push(frog);}
+ const loop=new THREE.Mesh(new THREE.TorusGeometry(0.028,0.005,6,20),partMats.trim);
+ loop.position.set(0,y,0.144-i*0.008);loop.scale.set(1.5,0.55,0.6);garment.add(loop);frogParts.push(loop);}
 const gem=new THREE.Mesh(new THREE.OctahedronGeometry(0.032),
  new THREE.MeshPhysicalMaterial({color:0xc9a0ff,emissive:0x7a3cff,emissiveIntensity:1.8,flatShading:true}));
-gem.position.set(0,1.175,0.175);gem.scale.set(0.75,1.35,0.6);garment.add(gem);
+gem.position.set(0,1.175,0.150);gem.scale.set(0.75,1.35,0.6);garment.add(gem);
 // verlet cloak with capsule collision
 const CLOAK_X=10,CLOAK_Y=12;
-const cloakGeo=new THREE.PlaneGeometry(0.56,1.12,CLOAK_X-1,CLOAK_Y-1);
-const cloakMesh=new THREE.Mesh(cloakGeo,coatMat);
+const cloakGeo=new THREE.PlaneGeometry(0.44,1.02,CLOAK_X-1,CLOAK_Y-1);
+const cloakMesh=new THREE.Mesh(cloakGeo,partMats.cloak);
 cloakMesh.castShadow=true;cloakMesh.frustumCulled=false;scene.add(cloakMesh);
 const cloakP=[],cloakPP=[];
 for(let i=0;i<CLOAK_X*CLOAK_Y;i++){cloakP.push(new THREE.Vector3(0,-9,0));cloakPP.push(new THREE.Vector3(0,-9,0));}
@@ -1242,11 +1356,19 @@ bandages.torso=makeBandage(0.175,0.26);bandages.head=makeBandage(0.118,0.07);
 
 // ---------- load authored VRM, convert unlit -> lit physical materials ----------
 function status(msg){$('status').textContent=msg;}
-function applyOutfit(){coatMat.map=coatTex(state.outfit);coatMat.needsUpdate=true;
+function applyOutfit(){for(const m of garmentMats){m.map=coatTex(state.outfit);m.needsUpdate=true;}
  const tint={black:0x8a8296,violet:0xa882ff,teal:0x7ad8cc,crimson:0xd88a9a,gold:0xe8c476,sakura:0xffb7d5}[state.outfit];
- if(clothMats.tops)clothMats.tops.color.setHex(0xffffff);
- if(clothMats.bottoms)clothMats.bottoms.color.setHex(0xffffff);
- sash.material.color.setHex(tint).multiplyScalar(0.35);}
+ if(clothMats.tops&&!clothColors.sleeves)clothMats.tops.color.setHex(0xffffff);
+ if(clothMats.bottoms&&!clothColors.bottoms)clothMats.bottoms.color.setHex(0xffffff);
+ if(!clothColors.belt)sash.material.color.setHex(tint).multiplyScalar(0.35);}
+function setClothColor(part,hex){clothColors[part]=hex;const c=new THREE.Color(hex);
+ const mat={top:partMats.top,skirt:partMats.skirt,collar:partMats.collar,cloak:partMats.cloak,
+  trim:partMats.trim,belt:partMats.belt,sleeves:clothMats.tops,shoes:clothMats.shoes,
+  bottoms:clothMats.bottoms}[part];
+ if(mat){if(mat.userData.baseColor)mat.userData.baseColor.copy(c);else mat.color.copy(c);
+  mat.needsUpdate=true;}
+ status('🎨 '+part+' colour '+hex);}
+window.__setClothColor=setClothColor;
 function applyHair(){for(const k in ropes)ropes[k].group.visible=false;
  bunMesh.visible=state.hair==='bun';
  if(state.hair==='braid')ropes.braid.group.visible=true;
@@ -1257,10 +1379,10 @@ function applyWeapon(){for(const k in weapons)weapons[k].visible=(k===state.weap
  bladeGroup.visible=state.weapon==='blades'||state.pose==='cast';}
 function applyParams(){derived=applyCharacterParams(bones,root,state.params);
  const wp=state.params.waist||0.85,hp=state.params.hip||1;
- bodice.scale.set(0.76*(0.68+wp*0.40),1,0.90*(0.68+wp*0.40));
+ bodice.scale.set(0.76*(0.68+wp*0.40),1,0.76*(0.68+wp*0.40)); // flat stomach front
  skirt.scale.set(0.86*(0.76+hp*0.26),1,0.98*(0.76+hp*0.26));
- sash.scale.set(0.98*(0.70+wp*0.36),1.10*(0.70+wp*0.36),1);
- pelvisBlend.scale.set(0.84*(0.74+hp*0.28),1,0.96*(0.74+hp*0.28));
+ sash.scale.set(0.98*(0.70+wp*0.36),0.88*(0.70+wp*0.36),1);
+ pelvisBlend.scale.set(0.84*(0.74+hp*0.28),1,0.82*(0.74+hp*0.28));
  const chestP=state.params.chest||1;
  bustForms.forEach(bf=>bf.scale.set(0.88*chestP,0.98*Math.sqrt(chestP),0.5*chestP));
  const grey=new THREE.Color(0xd8dce4),tint=new THREE.Color(state.hairColor);
@@ -1287,7 +1409,7 @@ loader.load(CHAR_PARAM==='male'?'./assets/donghua-hero-male.vrm':'./assets/dongh
       alphaTest:0.42,alphaToCoverage:true,side:THREE.DoubleSide});hairMats.push(nm);}
     else if(/SKIN/.test(name)){nm=new THREE.MeshPhysicalMaterial({map,roughness:0.42,
       sheen:0.7,sheenColor:new THREE.Color(0xffd9c2),clearcoat:0.18,clearcoatRoughness:0.6,
-      alphaTest:/Body/.test(name)?0.42:0,alphaToCoverage:true,side:THREE.DoubleSide});}
+      alphaTest:/Body/.test(name)?0.42:0,alphaToCoverage:true,side:THREE.DoubleSide});skinMats.push(nm);}
     else if(/CLOTH/.test(name)){nm=new THREE.MeshPhysicalMaterial({map,roughness:0.55,
       sheen:0.8,sheenColor:new THREE.Color(0xa882ff),clearcoat:0.3,clearcoatRoughness:0.5,
       alphaTest:0.42,alphaToCoverage:true,side:THREE.DoubleSide});
@@ -1310,7 +1432,7 @@ loader.load(CHAR_PARAM==='male'?'./assets/donghua-hero-male.vrm':'./assets/dongh
  attachBandage('legL','J_Bip_L_LowerLeg',0.16);attachBandage('legR','J_Bip_R_LowerLeg',0.16);
  attachBandage('torso','J_Bip_C_Chest',0.02);attachBandage('head','J_Bip_C_Head',0.14,0.25);
  buildAnatomyLayers();
- applyParams();applyOutfit();applyHair();applyWeapon();applySkin();
+ applyParams();applyOutfit();applyHair();applyWeapon();applySkin();applySkinTone();
  $('loading').style.display='none';
  status('Authored donghua character loaded. Drag to orbit.');
  frame(1/60);window.ready=true;
@@ -1369,10 +1491,8 @@ $('charSel').addEventListener('change',e=>{
 bindSelect('summonSel','summon');
 $('summonBtn').addEventListener('click',doSummon);
 $('dismissBtn').addEventListener('click',dismissSummon);
-$('enterBtn').addEventListener('click',()=>{state.scene='interior';$('sceneSel').value='interior';
- appliedScene='';status('🚪 Inside the house — living room, kitchen, bedroom, bathroom, stairs.');});
-$('exitBtn').addEventListener('click',()=>{state.scene='town';$('sceneSel').value='town';
- appliedScene='';status('Outside — open-world town.');});
+$('enterBtn').addEventListener('click',()=>{showBuilding('interior');status('🚪 Inside '+currentBuilding.label);});
+$('exitBtn').addEventListener('click',()=>{showBuilding('exterior');status('🏢 Outside '+currentBuilding.label);});
 $('spawnBtn').addEventListener('click',()=>spawnParty($('partyPresetSel').value));
 $('removePartyBtn').addEventListener('click',removeParty);
 $('partySel').addEventListener('change',e=>{selectedParty=parseInt(e.target.value);
@@ -1561,6 +1681,69 @@ addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);
  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
 applyWeather();
 
+// ---------- cloth fit + medium physics (air / water) ----------
+const medium={mode:'auto',wet:0,density:1,buoyancy:0,drag:0.2,current:'air'};
+function updateMedium(sceneName,pose){
+ const inWater=medium.mode==='water'||(medium.mode==='auto'&&(sceneName==='beach'));
+ medium.current=inWater?'water':'air';
+ medium.density=inWater?14:1;                 // relative fluid density (drag)
+ medium.buoyancy=inWater?0.82:0;              // fraction of gravity cancelled
+ medium.drag=inWater?2.6:(pose==='air'?0.55:0.22);
+ const targetWet=inWater?1:(state.weather==='rain'||state.weather==='storm'?0.75:medium.wet);
+ medium.wet+=(targetWet-medium.wet)*0.02;
+ // wet cloth: darker, heavier-looking (less sheen), clings closer
+ for(const m of garmentMats){m.color.copy(m.userData.baseColor)
+   .multiplyScalar(1-medium.wet*0.38);
+  m.sheen=0.55*(1-medium.wet*0.7);m.roughness=0.52+medium.wet*0.28;}
+ const el=$('clothInfo');
+ if(el&&(frameCount%30===0))el.textContent=
+  `Medium: ${medium.current} · buoyancy ${(medium.buoyancy*100)|0}% · drag ${medium.drag.toFixed(2)} · wet ${(medium.wet*100)|0}% — fitted at neck/waist/hips, gravity drape + body collision.`;
+}
+let garmentSway={x:0,z:0};
+const _bp=new THREE.Vector3();
+function boneLocal(name,fallbackY){
+ const b=bones[name];if(!b)return new THREE.Vector3(0,fallbackY,0);
+ b.getWorldPosition(_bp);return root.worldToLocal(_bp.clone());}
+// Attach every garment part to real body points, following spine curvature.
+function fitGarmentToBody(dt,walking,cast,pose){
+ if(!model)return;
+ const hips=boneLocal('J_Bip_C_Hips',0.92),spine=boneLocal('J_Bip_C_Spine',1.02),
+  chest=boneLocal('J_Bip_C_Chest',1.20),neck=boneLocal('J_Bip_C_Neck',1.36);
+ const lean=-Math.atan2(chest.z-spine.z,Math.max(0.05,chest.y-spine.y));
+ const hipLean=-Math.atan2(spine.z-hips.z,Math.max(0.05,spine.y-hips.y));
+ // drape lag: hem/cloak trail movement, damped by medium drag + wet weight
+ const windPush=(state.weather==='wind'?0.05:state.weather==='storm'?0.09:0.015)
+   /(1+medium.drag)+(cast?0.03:0);
+ const swayT={x:(walking?Math.sin(walkPhase)*0.035:Math.sin(elapsed*1.7)*0.012)/(1+medium.wet*0.8),
+  z:-(walking?0.045:0.012)-windPush+(medium.current==='water'?0.03:0)};
+ const k=Math.min(1,dt*(medium.current==='water'?2.2:5.5));
+ garmentSway.x+=(swayT.x-garmentSway.x)*k;
+ garmentSway.z+=(swayT.z-garmentSway.z)*k;
+ skirt.position.set(hips.x,hips.y+0.05,hips.z);
+ skirt.rotation.set(hipLean*0.7+garmentSway.z*0.6,0,garmentSway.x*0.5);
+ pelvisBlend.position.set(hips.x,hips.y+0.01,hips.z);
+ pelvisBlend.rotation.x=hipLean*0.8;
+ sash.position.set(spine.x,spine.y+0.015,spine.z);
+ sash.rotation.set(Math.PI/2+lean*0.7,0,0);
+ buckle.position.set(spine.x,spine.y+0.015,spine.z+0.128);
+ bodice.position.set(spine.x,spine.y-0.03,spine.z);
+ bodice.rotation.x=lean;
+ collar.position.set(neck.x,neck.y-0.03,neck.z);
+ collar.rotation.x=lean*0.8;
+ collarTrim.position.set(neck.x,neck.y+0.075,neck.z);
+ collarTrim.rotation.set(Math.PI/2+lean*0.8,0,0);
+ bustForms.forEach((bf,i)=>{bf.position.set(chest.x+(i?0.058:-0.058),
+  chest.y+0.035,chest.z+0.098);bf.rotation.x=lean;});
+ gem.position.set(chest.x,chest.y-0.045,chest.z+0.134);
+ frogParts.forEach((f,i)=>{const row=Math.floor(i/3),col=i%3;
+  f.position.y=chest.y+0.075-row*0.10;
+  f.position.x=chest.x+(col===0?-0.045:col===1?0.045:0);
+  f.position.z=chest.z+0.126-row*0.008;});
+ hem.position.set(hips.x+garmentSway.x,hips.y-0.44,hips.z+garmentSway.z);
+ hem.rotation.set(Math.PI/2+garmentSway.z*0.8,0,garmentSway.x*0.6);
+ window.__clothFit={hips:hips.y,spine:spine.y,chest:chest.y,neck:neck.y,
+  medium:medium.current,wet:medium.wet,buoyancy:medium.buoyancy,drag:medium.drag};
+}
 // ---------- animation ----------
 const EXPR={neutral:{},smile:{2:0.34,3:0.18},joy:{3:0.95,2:0.4},
  determined:{1:0.5},sad:{4:0.9},surprised:{5:0.95},angry:{1:0.95},
@@ -1597,9 +1780,9 @@ function frame(dt,render=true){
  root.position.set(x,bob+airLift+(derived.legLift||0)*state.params.height,0);root.rotation.y=faceYaw;
  blobShadow.position.x=x;blobShadow.material.opacity=pose==='air'?0.26:0.5;
  blobShadow.scale.setScalar(pose==='air'?0.8:1);blobShadow.scale.y=0.85*(pose==='air'?0.8:1);
- garment.position.y=bob*0.92;ornaments.position.y=bob*0.92;bunMesh.position.y=bob*0.92;skinGroup.position.y=bob*0.92;
+ garment.position.y=0;ornaments.position.y=bob*0.92;bunMesh.position.y=bob*0.92;skinGroup.position.y=bob*0.92;
  const bowLean=pose==='bow'?0.42+Math.sin(elapsed*1.6)*0.05:0;
- garment.rotation.x=bowLean*0.55+dm.guardLean*0.5;
+ garment.rotation.set(0,0,0);
  if(model){
   // legs (limp reduces injured-side swing/knee)
   const legAmp=walking?0.60:pose==='fight'||pose==='combo'?0.38:pose==='air'?0.30:cast?0.10:0.03;
@@ -1662,6 +1845,9 @@ function frame(dt,render=true){
    const sc=0.7+s*0.45;bandages[p].scale.set(sc,1,sc);}
  }
  root.updateMatrixWorld(true);
+ updateMedium(sceneName,pose);
+ fitGarmentToBody(dt,walking,cast,pose);
+ garment.updateMatrixWorld(true);
  // ---------- cloth / prop collision (capsule SDF, every pose) ----------
  const capScale=derived.capsuleScale;
  const {capsules,names}=model?bodyCapsules(bones,capScale):{capsules:[],names:[]};
@@ -1674,44 +1860,60 @@ function frame(dt,render=true){
  capsules.forEach((c,i)=>{c[2]+=padFor[names[i]]||0;});
  lastCapsules=capsules;lastCapsuleNames=names;
  const heroH=state.params.height*1.12;
- // overskirt vertices pushed outside leg/hip capsules
+ // overskirt: gravity drape + fold ripples + medium drag/buoyancy, then
+ // pushed outside leg/hip capsules using the skirt's real world transform
  if(capsules.length){
   const skirtCaps=capsules.filter((c,i)=>/Thigh|Shin|torso/.test(names[i]));
   const pos=skirt.geometry.attributes.position,base=skirt.userData.base;
   let minSkirt=Infinity;
+  const cling=1-medium.wet*0.10;              // wet cloth clings closer
+  const floatUp=medium.buoyancy*0.16;         // water lifts the hem
   for(let i=0;i<pos.count;i++){
-   _v.set(x+base[i*3]*0.98*heroH,(base[i*3+1]+0.94)*heroH+bob,base[i*3+2]*1.10*heroH);
-   collidePoint(_v,skirtCaps,0.020*heroH);
+   const bx=base[i*3],by=base[i*3+1],bz=base[i*3+2];
+   const depth=Math.max(0,(0.12-by)/0.62);    // 0 at waist attach, 1 at hem
+   const ang=Math.atan2(bz,bx);
+   const fold=1+Math.sin(ang*9+elapsed*(medium.current==='water'?1.1:2.2))*0.028*depth
+     /(1+medium.wet);
+   const flare=(1+depth*(0.05+cast*0.10+floatUp))*cling*fold;
+   _v.set(bx*flare+garmentSway.x*depth*depth,
+          by+floatUp*depth*depth,
+          bz*flare+garmentSway.z*depth*depth);
+   skirt.localToWorld(_v);
+   collidePoint(_v,skirtCaps,0.016*heroH);
    minSkirt=Math.min(minSkirt,minClearance(_v,skirtCaps));
-   pos.setXYZ(i,(_v.x-x)/(0.98*heroH),(_v.y-bob)/heroH-0.94,_v.z/(1.10*heroH));}
+   skirt.worldToLocal(_v);
+   pos.setXYZ(i,_v.x,_v.y,_v.z);}
   pos.needsUpdate=true;skirt.geometry.computeVertexNormals();
   lastClearance.skirt=minSkirt;
  }
  // cloak verlet (substepped, behind-body plane + capsule collision)
  {
-  const shoulderY=(1.30*heroH)+bob,backX=x-Math.sin(faceYaw)*0.20*heroH,backZ=-Math.cos(faceYaw)*0.20*heroH;
+  const shoulderY=(1.30*heroH)+bob,backX=x-Math.sin(faceYaw)*0.165*heroH,backZ=-Math.cos(faceYaw)*0.165*heroH;
   const sub=3,sdt=Math.min(dt,0.033)/sub;
   for(let sStep=0;sStep<sub;sStep++)
    for(let iy=0;iy<CLOAK_Y;iy++)for(let ix=0;ix<CLOAK_X;ix++){
     const i=iy*CLOAK_X+ix,u=ix/(CLOAK_X-1)-0.5,w=iy/(CLOAK_Y-1);
-    const anchor=_v2.set(backX+Math.cos(faceYaw)*u*0.52*heroH,shoulderY,
-      backZ-Math.sin(faceYaw)*u*0.52*heroH);
+    const anchor=_v2.set(backX+Math.cos(faceYaw)*u*0.42*heroH,shoulderY,
+      backZ-Math.sin(faceYaw)*u*0.42*heroH);
     if(iy===0){cloakP[i].copy(anchor);cloakPP[i].copy(anchor);cloakInit=true;continue;}
     if(!cloakInit||cloakP[i].y<-5){
-     cloakP[i].set(anchor.x-Math.sin(faceYaw)*w*0.14,shoulderY-w*0.98*heroH,anchor.z-Math.cos(faceYaw)*w*0.14);
+     cloakP[i].set(anchor.x-Math.sin(faceYaw)*w*0.10,shoulderY-w*0.92*heroH,anchor.z-Math.cos(faceYaw)*w*0.10);
      cloakPP[i].copy(cloakP[i]);continue;}
-    const vel=cloakP[i].clone().sub(cloakPP[i]).multiplyScalar(0.80);
+    const vel=cloakP[i].clone().sub(cloakPP[i]).multiplyScalar(medium.current==='water'?0.55:0.82-medium.wet*0.12);
     cloakPP[i].copy(cloakP[i]);cloakP[i].add(vel);
-    cloakP[i].y-=9.8*sdt*sdt*7.5;
+    cloakP[i].y-=9.8*sdt*sdt*7.5*(1-medium.buoyancy)*(1+medium.wet*0.55); // gravity-buoyancy, wet=heavier
     const wind=(state.weather==='wind'?1.4:state.weather==='storm'?2.2:0.35)+cast*1.2;
-    cloakP[i].x-=Math.sin(faceYaw)*wind*sdt*sdt*1.6;
-    cloakP[i].z-=Math.cos(faceYaw)*wind*sdt*sdt*1.6;
+    const dragF=1/(1+medium.drag);
+    cloakP[i].x-=Math.sin(faceYaw)*wind*sdt*sdt*1.6*dragF;
+    cloakP[i].z-=Math.cos(faceYaw)*wind*sdt*sdt*1.6*dragF;
+    if(medium.current==='water'){cloakP[i].y+=Math.sin(elapsed*1.6+w*4+u*5)*0.0016*w; // buoyancy billow
+     cloakP[i].x+=Math.sin(elapsed*0.9+w*3)*0.0012*w;}
     cloakP[i].y+=cast*sdt*sdt*2.2*w;
     cloakP[i].z+=Math.sin(elapsed*2.7+w*5+u*3.2)*0.0011*w;
-    const above=cloakP[i-CLOAK_X],d=cloakP[i].clone().sub(above),L=0.98*heroH/(CLOAK_Y-1);
+    const above=cloakP[i-CLOAK_X],d=cloakP[i].clone().sub(above),L=0.92*heroH/(CLOAK_Y-1);
     if(d.length()>L)cloakP[i].copy(above).add(d.normalize().multiplyScalar(L));
     if(capsules.length)collidePoint(cloakP[i],capsules,0.018*heroH);
-    if(ix>0){const left=cloakP[i-1],dd=cloakP[i].clone().sub(left),HL=0.52*heroH/(CLOAK_X-1);
+    if(ix>0){const left=cloakP[i-1],dd=cloakP[i].clone().sub(left),HL=0.42*heroH/(CLOAK_X-1);
      if(dd.length()>HL)cloakP[i].copy(left).add(dd.normalize().multiplyScalar(HL));}
     if(capsules.length)collidePoint(cloakP[i],capsules,0.018*heroH);
    }
@@ -1734,7 +1936,7 @@ function frame(dt,render=true){
     rope.pts[i].copy(anchor);rope.pts[i].y-=segLen*i;rope.prev[i].copy(rope.pts[i]);continue;}
    const vel=rope.pts[i].clone().sub(rope.prev[i]).multiplyScalar(0.78);
    rope.prev[i].copy(rope.pts[i]);rope.pts[i].add(vel);
-   rope.pts[i].y-=9.8*dt*dt*6;
+   rope.pts[i].y-=9.8*dt*dt*6*(1-medium.buoyancy*0.9)*(1+medium.wet*0.4);
    rope.pts[i].x+=Math.sin(elapsed*2.4+i)*0.0009;
    const above=rope.pts[i-1],d=rope.pts[i].clone().sub(above);
    if(d.length()>segLen)rope.pts[i].copy(above).add(d.normalize().multiplyScalar(segLen));
