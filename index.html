@@ -1651,7 +1651,34 @@ function applyParams(){derived=applyCharacterParams(bones,root,state.params);
  bustForms.forEach(bf=>bf.scale.set(0.82*chestP,0.88*Math.sqrt(chestP),0.45*chestP));
  const grey=new THREE.Color(0xd8dce4),tint=new THREE.Color(state.hairColor);
  const c=tint.clone().lerp(grey,derived.greyMix*0.85);
- hairMats.forEach(m=>m.color.copy(c).multiplyScalar(0.42));hairAddonMat.color.copy(c).multiplyScalar(0.6);}
+ hairMats.forEach(m=>{if(!CHAR_PARAM)m.color.setHex(0xdccfec);else m.color.copy(c).multiplyScalar(0.42);});hairAddonMat.color.copy(c).multiplyScalar(0.6);}
+
+// Cute/sexy face repaint (CC0 sheet look): violet-pink iris, dark brows,
+// thicker winged lashes, stronger blush/lips, porcelain skin.
+function repaintFace(map,name){
+ if(!map||!map.image||!/EyeIris|FaceBrow|FaceEyeline|FaceEyelash|Face_00_SKIN|FaceMouth/.test(name))return map;
+ try{
+  const img=map.image,c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+  const g=c.getContext('2d');g.drawImage(img,0,0);
+  if(/FaceEyeline|FaceEyelash/.test(name)){ // dilate = thicker lash line
+   const t=document.createElement('canvas');t.width=c.width;t.height=c.height;t.getContext('2d').drawImage(c,0,0);
+   for(const[dx,dy]of[[2,0],[-2,0],[0,2],[0,-2],[2,2],[-2,2],[2,-2],[-2,-2]])g.drawImage(t,dx,dy);}
+  const d=g.getImageData(0,0,c.width,c.height),px=d.data;
+  for(let i=0;i<px.length;i+=4){const a=px[i+3];if(a<8)continue;
+   let r=px[i],gr=px[i+1],b=px[i+2];
+   if(/EyeIris/.test(name)){px[i]=Math.min(255,b*1.25+70);px[i+1]=gr*0.30;px[i+2]=Math.min(255,b*1.35+60);} // blue -> violet-pink
+   else if(/FaceBrow/.test(name)){px[i]=74;px[i+1]=46;px[i+2]=66;} // silver -> dark violet-brown
+   else if(/FaceEyeline|FaceEyelash/.test(name)){px[i]=22;px[i+1]=12;px[i+2]=30;}
+   else if(/Face_00_SKIN/.test(name)){const pink=r-gr; // boost blush + lip line, keep porcelain
+     if(pink>14){px[i]=Math.min(255,r+22);px[i+1]=Math.max(0,gr-16);px[i+2]=Math.max(0,b-6);}
+     px[i]=Math.min(255,px[i]*1.03+6);px[i+1]=Math.min(255,px[i+1]*1.02+5);px[i+2]=Math.min(255,px[i+2]*1.02+6);}
+   else if(/FaceMouth/.test(name)){px[i]=Math.min(255,r*1.08+14);px[i+1]=gr*0.82;px[i+2]=b*0.9;}
+  }
+  g.putImageData(d,0,0);
+  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=MAX_ANISO;
+  tex.wrapS=map.wrapS;tex.wrapT=map.wrapT;tex.flipY=map.flipY;return tex;
+ }catch(e){return map;}
+}
 const loader=new GLTFLoader();
 const CHAR_PARAM=new URLSearchParams(location.search).get('char');
 if(CHAR_PARAM==='male'){state.preset='hero';state.sex='male';state.params={...PRESETS.hero};
@@ -1665,7 +1692,7 @@ loader.load(CHAR_PARAM==='male'?'./assets/donghua-hero-male.vrm':CHAR_PARAM==='o
    const mats=Array.isArray(o.material)?o.material:[o.material];
    o.material=mats.map(m=>{
     const name=m.name||'';
-    const map=m.map||null;
+    const map=repaintFace(m.map||null,m.name||'');
     if(map){map.anisotropy=MAX_ANISO;map.colorSpace=THREE.SRGBColorSpace;}
     let nm;
     if(/HAIR/.test(name)){nm=new THREE.MeshPhysicalMaterial({map,roughness:0.34,
@@ -1673,13 +1700,13 @@ loader.load(CHAR_PARAM==='male'?'./assets/donghua-hero-male.vrm':CHAR_PARAM==='o
       alphaTest:0.42,alphaToCoverage:true,side:THREE.DoubleSide});hairMats.push(nm);}
     else if(/SKIN/.test(name)){nm=new THREE.MeshPhysicalMaterial({map,roughness:0.42,
       sheen:0.7,sheenColor:new THREE.Color(0xffd9c2),clearcoat:0.18,clearcoatRoughness:0.6,
-      alphaTest:/Body/.test(name)?0.42:0,alphaToCoverage:true,side:THREE.DoubleSide});nm.color.setHex(0xe6c4ac);skinMats.push(nm);}
+      alphaTest:/Body/.test(name)?0.42:0,alphaToCoverage:true,side:THREE.DoubleSide});nm.color.setHex(0xe9d2c2);skinMats.push(nm);}
     else if(/CLOTH/.test(name)){nm=new THREE.MeshPhysicalMaterial({map,roughness:0.55,
       sheen:0.8,sheenColor:new THREE.Color(0xa882ff),clearcoat:0.3,clearcoatRoughness:0.5,
       alphaTest:0.42,alphaToCoverage:true,side:THREE.DoubleSide});
      if(/Tops/.test(name))clothMats.tops=nm;
      if(/Bottoms/.test(name))clothMats.bottoms=nm;
-     if(/Shoes/.test(name))clothMats.shoes=nm;nm.userData.cloth=true;}
+     if(/Shoes/.test(name))clothMats.shoes=nm;nm.userData.cloth=true;if(!CHAR_PARAM)nm.color.setHex(0xe4d6de);}
     else if(/EYE|FACE/.test(name)){ // keep authored face art crisp, slight gloss on iris
      nm=new THREE.MeshBasicMaterial({map,transparent:/Eyeline|Eyelash|Brow|Highlight|Extra/.test(name),
       alphaTest:/Eyeline|Eyelash|Brow|Extra/.test(name)?0.42:/Iris/.test(name)?0.05:0,depthWrite:!/Eyeline|Eyelash|Brow|Highlight|Extra/.test(name),
@@ -1690,12 +1717,12 @@ loader.load(CHAR_PARAM==='male'?'./assets/donghua-hero-male.vrm':CHAR_PARAM==='o
    if(o.material.length===1)o.material=o.material[0];
   }});
  for(const k in weapons){scene.add(weapons[k]);weapons[k].visible=(k===state.weapon);}
- for(const m of skinMats)if(/Body/.test(m.name)){m.onBeforeCompile=sh=>{
+ for(const m of skinMats)if(/Body/.test(m.name)&&CHAR_PARAM){m.onBeforeCompile=sh=>{
    sh.vertexShader='varying vec3 vBindPos;\n'+sh.vertexShader.replace('#include <begin_vertex>',
      '#include <begin_vertex>\n vBindPos=position;');
    sh.fragmentShader='varying vec3 vBindPos;\n'+sh.fragmentShader.replace('void main() {',
      'void main() { if((vBindPos.y>0.90 && abs(vBindPos.x)<0.42)||(vBindPos.y>0.84 && abs(vBindPos.x)<0.17)||(vBindPos.y<0.84 && abs(vBindPos.x)<0.26)) discard;');};}
- for(const k in clothMats)if(clothMats[k])clothMats[k].visible=false;
+ for(const k in clothMats)if(clothMats[k])clothMats[k].visible=!CHAR_PARAM; // CC0 original outfit shown
  model.traverse(o=>{if(o.isMesh){const names=(Array.isArray(o.material)?o.material:[o.material]).map(m=>m.name||'').join(' ');
    if(/HAIR/.test(names))vrmMeshes.hair.push(o);
    else if(/FACE|EYE/.test(names))vrmMeshes.face.push(o);
@@ -1708,7 +1735,7 @@ loader.load(CHAR_PARAM==='male'?'./assets/donghua-hero-male.vrm':CHAR_PARAM==='o
  buildAnatomyLayers();
  applyParams();applyOutfit();applyHair();applyWeapon();applySkin();applySkinTone();
  $('loading').style.display='none';
- status(integratedActive()?'Victoria Rubin CC0 hybrid loaded (authored face/hair/hands + integrated fitted body). Drag to orbit.':'Authored donghua character loaded. Drag to orbit.');
+ status(integratedActive()?'Victoria Rubin CC0 original hair + outfit loaded. Drag to orbit.':'Authored donghua character loaded. Drag to orbit.');
  frame(1/60);window.ready=true;
 },ev=>{if(ev.total){const pct=Math.round(ev.loaded/ev.total*100);
   $('loadBar').style.width=pct+'%';$('loadMsg').textContent=`Downloading character… ${pct}%`;}},
@@ -2203,7 +2230,20 @@ function frame(dt,render=true){
  root.updateMatrixWorld(true);
  updateMedium(sceneName,pose);
  fitGarmentToBody(dt,walking,cast,pose);
- if(integratedActive()){
+ if(integratedActive()&&!CHAR_PARAM&&model){
+  // CC0 ORIGINAL hair + outfit + body (cute/sexy authored look, no overlay)
+  integrated.group.visible=false;model.visible=true;
+  for(const k of['body','face','hair'])vrmMeshes[k].forEach(m=>m.visible=true);
+  for(const k in clothMats)if(clothMats[k])clothMats[k].visible=true;
+  for(const bn of['J_Bip_C_Hips','J_Bip_C_Spine','J_Bip_C_Chest','J_Bip_C_UpperChest','J_Bip_C_Neck','J_Bip_C_Head'])
+    if(bones[bn])bones[bn].scale.set(1,1,1);
+  model.position.set(0,0,0);
+  garment.visible=false;bodysuit.visible=false;cloakMesh.visible=false;
+  hairClumps.visible=false;hairAccGroup.visible=false;ornaments.visible=false;
+  skinGroup.visible=false;bunMesh.visible=false;
+  for(const sd of['L','R'])shoeGroups[sd].visible=false;
+  for(const k in ropes)ropes[k].group.visible=false;
+ }else if(integratedActive()){
   integrated.group.visible=true;
   integrated.update({pose,elapsed,walkPhase,params:state.params,anatomy:state.skin.anatomy});
   integrated.setOutfitTexture(coatTex(state.outfit));
@@ -2232,7 +2272,7 @@ function frame(dt,render=true){
   for(const k in ropes)ropes[k].group.visible=false;
  }else{
   integrated.group.visible=false;
-  if(model){model.visible=true;for(const k in vrmMeshes)vrmMeshes[k].forEach(m=>m.visible=true);}
+  if(model){model.visible=true;for(const k of['body','face','hair'])vrmMeshes[k].forEach(m=>m.visible=true);}
  }
  garment.updateMatrixWorld(true);
  // ---------- cloth / prop collision (capsule SDF, every pose) ----------
@@ -2332,7 +2372,7 @@ function frame(dt,render=true){
  }
  // weapon follows right hand, orientation controlled (no bone-axis surprises)
  {
-  const hand=integratedActive()?integrated.handR:bones['J_Bip_R_Hand'],w=weapons[state.weapon];
+  const hand=(integratedActive()&&CHAR_PARAM)?integrated.handR:bones['J_Bip_R_Hand'],w=weapons[state.weapon];
   if(hand&&w&&w.visible){hand.getWorldPosition(_v);
    const gripY={staff:0.12,spear:0.05,sword:0,wand:0,bow:0}[state.weapon]||0;
    w.position.set(_v.x,_v.y-gripY,_v.z);

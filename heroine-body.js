@@ -533,7 +533,7 @@ export function createIntegratedHeroine(three, opts = {}) {
   update({});
   function setHybridHead(on,keepHair=false){ headGroup.visible=true;
     for(const c of headGroup.children)c.visible=on?(keepHair&&c===hairGroup):true;
-    if(on&&keepHair){hairGroup.scale.set(1.38,1.30,1.38);hairGroup.position.set(0,0.075,-0.010);ornament.scale.setScalar(0.55);}
+    if(on&&keepHair){hairGroup.scale.set(1.34,1.24,1.34);hairGroup.position.set(0,0.018,0.006);ornament.scale.setScalar(0.55);}
     else{hairGroup.scale.set(1,1,1);hairGroup.position.set(0,0,0);ornament.scale.setScalar(1);} }
   function setHybridBody(on){
     for(const part of [...armL.skinParts,...armR.skinParts])
