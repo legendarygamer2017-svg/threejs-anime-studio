@@ -164,9 +164,9 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
   <option value="gold">Gold priestess</option><option value="sakura">Sakura pink</option>
  </select></div><div><label>Weapon</label>
  <select id="weaponSel">
-  <option value="staff" selected>Crystal staff</option><option value="sword">Sword</option>
+  <option value="staff">Crystal staff</option><option value="sword">Sword</option>
   <option value="spear">Spear</option><option value="bow">Bow</option>
-  <option value="wand">Magic wand</option><option value="fan">🪭 Folding fan (blades)</option><option value="blades">Floating blades</option>
+  <option value="wand">Magic wand</option><option value="fan" selected>🪭 Folding fan (blades)</option><option value="blades">Floating blades</option>
   <option value="none">None</option>
  </select></div></div>
  <h3>Clothing part colours</h3>
@@ -246,9 +246,9 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
  <button id="dismissBtn">Dismiss</button></div></div></div>
  <h3>🪭 Fan modes &amp; sorcerer skills</h3>
  <label>Fan mode</label><select id="fanModeSel">
-  <option value="elegant" selected>Elegant violet fan</option>
+  <option value="elegant">Elegant black-gold fan</option>
   <option value="storm">Blade storm fan</option>
-  <option value="dragon">🐉 Golden dragon aura fan</option></select>
+  <option value="dragon" selected>🐉 Golden dragon aura fan</option></select>
  <div class="row"><button id="whiteHairBtn">🤍 White-hair sorcerer</button>
  <button id="barrierBtn">🛡 Barrier</button></div>
  <div class="row" style="margin-top:6px"><button id="blueBtn">🔵 Blue orb</button>
@@ -393,12 +393,12 @@ import {BUILDINGS,BUILDING_TYPES,buildBuilding,disposeBuilding} from './building
 import {createIntegratedHeroine} from './heroine-body.js';
 const $=id=>document.getElementById(id);
 const state={t:0,playing:true,speed:1,loop:true,camera:'follow',pose:'auto',expr:'smile',
- hair:'long',hairColor:0x3a2a5c,outfit:'black',weapon:'staff',scene:'dungeon',weather:'sparkle',
+ hair:'long',hairColor:0x3a2a5c,outfit:'black',weapon:'fan',scene:'dungeon',weather:'sparkle',
  preset:'heroine',sex:'female',params:{...PRESETS.heroine},
  traits:{courage:0.7,kindness:0.8,curiosity:0.75,temper:0.3,energy:0.65},
  personality:'',lifeStage:'adultFemale',
  skin:{makeup:0.65,anatomy:false,anatomyLayer:'skin',hairVolume:1.08,hairAccessory:'flower',wrinkles:0.15,scar:false,tattoo:true,pimples:false,mask:false,earrings:true,necklace:true},
- yaw:0.35,pitch:0.30,zoom:1,recording:false,healing:false,summon:'skeleton',fanMode:'elegant',barrier:false,domain:false};
+ yaw:0.35,pitch:0.30,zoom:1,recording:false,healing:false,summon:'skeleton',fanMode:'dragon',barrier:false,domain:false};
 const DURATION=30;
 const damage=createDamageState();
 let derived=applyCharacterParams({},null,state.params);
@@ -488,6 +488,18 @@ const OUTFIT_TEX={
  sakura:()=>embroideryTex('#c97a9a','#9e4a6a','#fff0f4','#e8c476')};
 const coatTexCache={};
 const coatTex=name=>coatTexCache[name]||(coatTexCache[name]=OUTFIT_TEX[name]());
+// Authored textures cropped from the approved generated reference model:
+// black/gold dragon embroidery (coat) + painted fan silk. Looks first.
+const refTexLoader=new THREE.TextureLoader();
+function loadRefTex(url,onLoad){refTexLoader.load(url,t=>{
+ t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;
+ t.anisotropy=MAX_ANISO;t.generateMipmaps=true;onLoad(t);},undefined,()=>{});}
+let refFanTex=null;
+loadRefTex('./assets/ref-coat.jpg',t=>{coatTexCache.black=t;
+ if(typeof applyOutfit==='function')applyOutfit();});
+loadRefTex('./assets/ref-fan.jpg',t=>{refFanTex=t;t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
+ if(typeof weapons!=='undefined'&&weapons.fan){weapons.fan.userData.sector.material.map=t;
+  weapons.fan.userData.sector.material.needsUpdate=true;}});
 const stoneTex=canvasTex(512,512,(g,n)=>{g.fillStyle='#4a565e';g.fillRect(0,0,n,n);
  for(let y=0;y<4;y++)for(let x=0;x<4;x++){const px=x*128+(y%2)*64-64,py=y*128;
   const gr=g.createLinearGradient(px,py,px,py+128);
@@ -907,7 +919,7 @@ scene.add(blobShadow);
 const integrated=createIntegratedHeroine(THREE,{clothTexture:coatTex('black')});
 root.add(integrated.group);
 const integratedActive=()=>state.sex==='female';
-let model=null,bones={},hairJoints=[],faceMeshes=[],hairMats=[],clothMats={},skinMats=[];
+let model=null,bones={},hairJoints=[],faceMeshes=[],hairMats=[],clothMats={},skinMats=[],vrmMeshes={body:[],face:[],hair:[]};
 const SKIN_TONES={porcelain:{color:0xfff4ec,sheen:0xffd9c8,rough:0.36,clear:0.28},
  fairAsian:{color:0xffe9d6,sheen:0xffcfae,rough:0.40,clear:0.22},
  warmBeige:{color:0xf2cf9f,sheen:0xe8b888,rough:0.44,clear:0.16},
@@ -949,7 +961,7 @@ function loft(parent,sections,mat,seg=56,theta0=0,theta1=Math.PI*2){
  g.setIndex(idx);g.computeVertexNormals();
  const m=new THREE.Mesh(g,mat);m.castShadow=true;parent.add(m);return m;}
 function taperedTube(parent,pts,r0,r1,mat,radial=8){
- const curve=new THREE.CatmullRomCurve3(pts),seg=14,frames=curve.computeFrenetFrames(seg,false);
+ const curve=new THREE.CatmullRomCurve3(pts),seg=56,frames=curve.computeFrenetFrames(seg,false);
  const verts=[],norms=[],idx=[];
  for(let i=0;i<=seg;i++){const u=i/seg,p=curve.getPointAt(u),r=r0+(r1-r0)*u;
   for(let j=0;j<=radial;j++){const a=j/radial*6.283;
@@ -1409,8 +1421,8 @@ function buildWand(){const g=new THREE.Group();
  g.userData.tipLocal=new THREE.Vector3(0,0.6,0);return g;}
 function buildFan(){const g=new THREE.Group();
  // folding fan: 9 gold ribs with blade tips + violet embroidered silk sector + tassel
- const silk=new THREE.MeshPhysicalMaterial({map:coatTex('violet'),roughness:0.42,sheen:0.9,
-  sheenColor:new THREE.Color(0xc9a0ff),side:THREE.DoubleSide,transparent:true,opacity:0.96});
+ const silk=new THREE.MeshPhysicalMaterial({map:refFanTex||coatTex('black'),roughness:0.42,sheen:0.9,
+  sheenColor:new THREE.Color(0x8a6ac9),side:THREE.DoubleSide,color:0x8a7a9c,envMapIntensity:0.35});
  const sector=new THREE.Mesh(new THREE.CircleGeometry(0.46,36,Math.PI*0.14,Math.PI*0.72),silk);
  sector.position.z=-0.006;sector.castShadow=true;g.add(sector);
  const edge=new THREE.Mesh(new THREE.TorusGeometry(0.46,0.008,8,44,Math.PI*0.72),
@@ -1446,15 +1458,15 @@ const dragonAura=new THREE.Group();scene.add(dragonAura);dragonAura.visible=fals
 {const goldMat=new THREE.MeshPhysicalMaterial({color:0xe8b84a,metalness:0.75,roughness:0.28,
   emissive:0x8a5a00,emissiveIntensity:0.45,sheen:0.8,sheenColor:new THREE.Color(0xffe9a8)});
  const pts=[];for(let i=0;i<=40;i++){const a=i/40*Math.PI*3.2;
-  pts.push(new THREE.Vector3(Math.cos(a)*0.85,0.25+i/40*1.55,Math.sin(a)*0.85));}
- taperedTube(dragonAura,pts,0.055,0.018,goldMat,10);
+  pts.push(new THREE.Vector3(Math.cos(a)*0.78,0.30+i/40*1.45,Math.sin(a)*0.78-0.18));}
+ taperedTube(dragonAura,pts,0.020,0.007,goldMat,10);
  for(let i=0;i<14;i++){const a=i/14*Math.PI*3.2;
-  const fin=new THREE.Mesh(new THREE.ConeGeometry(0.05,0.16,4),
+  const fin=new THREE.Mesh(new THREE.ConeGeometry(0.022,0.075,4),
    new THREE.MeshBasicMaterial({color:0xffd98a,transparent:true,opacity:0.85,
     blending:THREE.AdditiveBlending,depthWrite:false}));
-  fin.position.set(Math.cos(a)*0.88,0.35+i/14*1.45,Math.sin(a)*0.88);
+  fin.position.set(Math.cos(a)*0.80,0.40+i/14*1.35,Math.sin(a)*0.80-0.18);
   fin.rotation.z=-a;dragonAura.add(fin);}
- const head=new THREE.Group();head.position.set(0.85,1.86,0);dragonAura.add(head);
+ const head=new THREE.Group();head.position.set(0.78,1.78,-0.18);head.scale.setScalar(0.62);dragonAura.add(head);
  const skull=new THREE.Mesh(new THREE.ConeGeometry(0.11,0.34,8),goldMat);
  skull.rotation.z=-Math.PI/2.3;head.add(skull);
  for(const sd of[-1,1]){const horn=new THREE.Mesh(new THREE.ConeGeometry(0.025,0.22,6),goldMat);
@@ -1465,8 +1477,8 @@ const dragonAura=new THREE.Group();scene.add(dragonAura);dragonAura.visible=fals
   const whisker=new THREE.Mesh(new THREE.CylinderGeometry(0.004,0.002,0.30,6),goldMat);
   whisker.position.set(0.16,-0.03,sd*0.08);whisker.rotation.z=1.2;whisker.rotation.y=sd*0.5;head.add(whisker);}
  const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffd98a,transparent:true,
-  opacity:0.22,depthWrite:false,blending:THREE.AdditiveBlending}));
- spr.scale.setScalar(1.9);spr.position.y=1.05;dragonAura.add(spr);}
+  opacity:0.10,depthWrite:false,blending:THREE.AdditiveBlending}));
+ spr.scale.setScalar(1.5);spr.position.y=1.05;dragonAura.add(spr);}
 // sorcerer skills: barrier shell, blue/red/purple orbs, star domain (original)
 const barrier=new THREE.Group();scene.add(barrier);barrier.visible=false;
 {const shell=new THREE.Mesh(new THREE.SphereGeometry(1.05,36,24),
@@ -1639,7 +1651,7 @@ function applyParams(){derived=applyCharacterParams(bones,root,state.params);
  bustForms.forEach(bf=>bf.scale.set(0.82*chestP,0.88*Math.sqrt(chestP),0.45*chestP));
  const grey=new THREE.Color(0xd8dce4),tint=new THREE.Color(state.hairColor);
  const c=tint.clone().lerp(grey,derived.greyMix*0.85);
- hairMats.forEach(m=>m.color.copy(c).multiplyScalar(0.9));hairAddonMat.color.copy(c).multiplyScalar(0.6);}
+ hairMats.forEach(m=>m.color.copy(c).multiplyScalar(0.42));hairAddonMat.color.copy(c).multiplyScalar(0.6);}
 const loader=new GLTFLoader();
 const CHAR_PARAM=new URLSearchParams(location.search).get('char');
 if(CHAR_PARAM==='male'){state.preset='hero';state.sex='male';state.params={...PRESETS.hero};
@@ -1648,7 +1660,7 @@ loader.load(CHAR_PARAM==='male'?'./assets/donghua-hero-male.vrm':'./assets/dongh
  model=g.scene;heroModel=model;model.rotation.y=Math.PI;model.scale.setScalar(1.12);root.add(model);
  model.traverse(o=>{
   if(o.isBone){bones[o.name]=o;if(o.name.startsWith('HairJoint'))hairJoints.push(o);}
-  if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=false;
+  if(o.isMesh){vrmMeshes[o.name]=o;o.castShadow=true;o.receiveShadow=false;o.frustumCulled=false;
    if(o.morphTargetInfluences&&o.morphTargetInfluences.length>10)faceMeshes.push(o);
    const mats=Array.isArray(o.material)?o.material:[o.material];
    o.material=mats.map(m=>{
@@ -1657,7 +1669,7 @@ loader.load(CHAR_PARAM==='male'?'./assets/donghua-hero-male.vrm':'./assets/dongh
     if(map){map.anisotropy=MAX_ANISO;map.colorSpace=THREE.SRGBColorSpace;}
     let nm;
     if(/HAIR/.test(name)){nm=new THREE.MeshPhysicalMaterial({map,roughness:0.34,
-      sheen:0.85,sheenColor:new THREE.Color(0x6a4fd0),clearcoat:0.5,clearcoatRoughness:0.35,
+      sheen:0.35,sheenColor:new THREE.Color(0x4a3670),clearcoat:0.25,clearcoatRoughness:0.35,
       alphaTest:0.42,alphaToCoverage:true,side:THREE.DoubleSide});hairMats.push(nm);}
     else if(/SKIN/.test(name)){nm=new THREE.MeshPhysicalMaterial({map,roughness:0.42,
       sheen:0.7,sheenColor:new THREE.Color(0xffd9c2),clearcoat:0.18,clearcoatRoughness:0.6,
@@ -1678,6 +1690,16 @@ loader.load(CHAR_PARAM==='male'?'./assets/donghua-hero-male.vrm':'./assets/dongh
    if(o.material.length===1)o.material=o.material[0];
   }});
  for(const k in weapons){scene.add(weapons[k]);weapons[k].visible=(k===state.weapon);}
+ for(const m of skinMats)if(/Body/.test(m.name)){m.onBeforeCompile=sh=>{
+   sh.vertexShader='varying vec3 vBindPos;\n'+sh.vertexShader.replace('#include <begin_vertex>',
+     '#include <begin_vertex>\n vBindPos=position;');
+   sh.fragmentShader='varying vec3 vBindPos;\n'+sh.fragmentShader.replace('void main() {',
+     'void main() { if((vBindPos.y>0.90 && abs(vBindPos.x)<0.42)||(vBindPos.y>0.84 && abs(vBindPos.x)<0.17)||(vBindPos.y<0.84 && abs(vBindPos.x)<0.26)) discard;');};}
+ for(const k in clothMats)if(clothMats[k])clothMats[k].visible=false;
+ model.traverse(o=>{if(o.isMesh){const names=(Array.isArray(o.material)?o.material:[o.material]).map(m=>m.name||'').join(' ');
+   if(/HAIR/.test(names))vrmMeshes.hair.push(o);
+   else if(/FACE|EYE/.test(names))vrmMeshes.face.push(o);
+   else vrmMeshes.body.push(o);}});
  const attachBandage=(part,boneName,y,rx=0)=>{const b=bones[boneName];
   if(b){b.add(bandages[part]);bandages[part].position.set(0,y,0);bandages[part].rotation.x=rx;}};
  attachBandage('armL','J_Bip_L_LowerArm',0.10);attachBandage('armR','J_Bip_R_LowerArm',0.10);
@@ -1686,7 +1708,7 @@ loader.load(CHAR_PARAM==='male'?'./assets/donghua-hero-male.vrm':'./assets/dongh
  buildAnatomyLayers();
  applyParams();applyOutfit();applyHair();applyWeapon();applySkin();applySkinTone();
  $('loading').style.display='none';
- status(integratedActive()?'Integrated heroine loaded (one body, fitted cloth). Drag to orbit.':'Authored donghua character loaded. Drag to orbit.');
+ status(integratedActive()?'Hybrid heroine loaded (authored face/hair + integrated fitted body). Drag to orbit.':'Authored donghua character loaded. Drag to orbit.');
  frame(1/60);window.ready=true;
 },ev=>{if(ev.total){const pct=Math.round(ev.loaded/ev.total*100);
   $('loadBar').style.width=pct+'%';$('loadMsg').textContent=`Downloading character… ${pct}%`;}},
@@ -1758,7 +1780,7 @@ $('summonBtn').addEventListener('click',doSummon);
 $('dismissBtn').addEventListener('click',dismissSummon);
 $('fanModeSel').addEventListener('change',e=>{state.fanMode=e.target.value;
  const fan=weapons.fan;
- if(fan){fan.userData.sector.material.map=coatTex(state.fanMode==='dragon'?'gold':'violet');
+ if(fan){fan.userData.sector.material.map=refFanTex||coatTex(state.fanMode==='dragon'?'gold':'black');
   fan.userData.sector.material.needsUpdate=true;
   fan.userData.edge.material.color.setHex(state.fanMode==='dragon'?0xffd98a:0xc9a0ff);}
  status('🪭 Fan mode: '+e.target.selectedOptions[0].text);});
@@ -2073,7 +2095,7 @@ function fitGarmentToBody(dt,walking,cast,pose){
   medium:medium.current,wet:medium.wet,buoyancy:medium.buoyancy,drag:medium.drag};
 }
 // ---------- animation ----------
-const EXPR={neutral:{},smile:{2:0.34,3:0.18},joy:{3:0.95,2:0.4},
+const EXPR={neutral:{},smile:{},joy:{3:0.70,2:0.25},
  determined:{1:0.5},sad:{4:0.9},surprised:{5:0.95},angry:{1:0.95},
  sleepy:{13:0.55,2:0.25}};
 let elapsed=0,walkPhase=0,frameCount=0,lastCapsules=[],lastCapsuleNames=[],lastClearance={};
@@ -2096,7 +2118,7 @@ function frame(dt,render=true){
  $('scrub').value=t;$('timeLabel').textContent=t.toFixed(1)+'s / 30s';$('segLabel').textContent=seg;
  const sceneName=state.scene==='auto'?(t>=19?'sunset':'village'):state.scene;
  applyScene(sceneName);
- const cast=(pose==='cast'||pose==='barrage')?1:pose==='air'||pose==='fan'?0.65:0;
+ const cast=(pose==='cast'||pose==='barrage')?1:pose==='air'?0.65:pose==='fan'?0.32:0;
  const airLift=pose==='air'?0.62+Math.sin(elapsed*2.1)*0.09:0;
  const walking=pose==='walk';
  if(walking)walkPhase+=dt*5.4*dm.speedScale*derived.swaySpeed;
@@ -2185,7 +2207,24 @@ function frame(dt,render=true){
   integrated.group.visible=true;
   integrated.update({pose,elapsed,walkPhase,params:state.params,anatomy:state.skin.anatomy});
   integrated.setOutfitTexture(coatTex(state.outfit));
-  if(model)model.visible=false;
+  // HYBRID: authored VRM face + hair only, on the integrated ratio body.
+  // VRM Body mesh hidden; its skeleton still drives face/hair/expressions.
+  integrated.setHybridHead(!!model);integrated.setHybridBody(!!model);
+  if(model){model.visible=true;
+   // parametric bone scales compound down the chain (hips*spine*chest*neck*
+   // head ~= 0.24x wide) and would crush the authored face/hair: reset the
+   // head chain to authored proportions, integrated body carries the ratio.
+   for(const bn of['J_Bip_C_Hips','J_Bip_C_Spine','J_Bip_C_Chest','J_Bip_C_UpperChest','J_Bip_C_Neck'])
+     if(bones[bn])bones[bn].scale.set(1,1,1);
+   if(bones['J_Bip_C_Head'])bones['J_Bip_C_Head'].scale.set(0.92,0.96,0.96);
+   for(const sd of['L','R']){ // authored hands reach past integrated cuffs
+     if(bones['J_Bip_'+sd+'_UpperArm'])bones['J_Bip_'+sd+'_UpperArm'].scale.set(1,1.14,1);
+     if(bones['J_Bip_'+sd+'_LowerArm'])bones['J_Bip_'+sd+'_LowerArm'].scale.set(1,1.14,1);}
+   model.position.z=-0.035; // authored shins sit inside integrated boots
+   vrmMeshes.body.forEach(m=>m.visible=true); // authored hands/legs (torso clipped in shader)
+   vrmMeshes.face.forEach(m=>m.visible=true);
+   vrmMeshes.hair.forEach(m=>m.visible=true);
+   for(const p in bandages)if(p!=='head')bandages[p].visible=false;}
   garment.visible=false;bodysuit.visible=false;cloakMesh.visible=false;
   hairClumps.visible=false;hairAccGroup.visible=false;ornaments.visible=false;
   skinGroup.visible=false;bunMesh.visible=false;
@@ -2193,7 +2232,7 @@ function frame(dt,render=true){
   for(const k in ropes)ropes[k].group.visible=false;
  }else{
   integrated.group.visible=false;
-  if(model)model.visible=true;
+  if(model){model.visible=true;for(const k in vrmMeshes)vrmMeshes[k].forEach(m=>m.visible=true);}
  }
  garment.updateMatrixWorld(true);
  // ---------- cloth / prop collision (capsule SDF, every pose) ----------
@@ -2336,7 +2375,7 @@ function frame(dt,render=true){
     if(away.lengthSq()<1e-6)away.set(1,0,0);away.normalize();
     w.position.addScaledVector(away,Math.min(0.14,0.012-worst+0.01));}
    for(const pt of sampleWeapon())checkPoint(pt);}
-  bladeGroup.visible=state.weapon==='blades'||cast>0||pose==='fan';
+  bladeGroup.visible=state.weapon==='blades'||pose==='cast';
   if(bladeGroup.visible){floatBlades.forEach((b,i)=>{
     const a=elapsed*0.9+i*Math.PI/2,r=0.78*heroH;
     let bx=x+Math.cos(a)*r,bz=Math.sin(a)*r*0.8-0.15;
@@ -2410,7 +2449,7 @@ function frame(dt,render=true){
   // fan modes: golden dragon aura circles hero; blade storm = floating blades out
   dragonAura.visible=state.fanMode==='dragon'&&(state.weapon==='fan'||pose==='fan');
   if(dragonAura.visible){dragonAura.position.set(x,airLift,0);
-   dragonAura.rotation.y=elapsed*1.15;
+   dragonAura.rotation.y=elapsed*0.55;
    dragonAura.scale.setScalar(heroH*(1+Math.sin(elapsed*3.2)*0.045));}
   if(state.fanMode==='storm'&&state.weapon==='fan')bladeGroup.visible=true;
   // sorcerer skills animation
