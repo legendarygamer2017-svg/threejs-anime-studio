@@ -1656,7 +1656,7 @@ const loader=new GLTFLoader();
 const CHAR_PARAM=new URLSearchParams(location.search).get('char');
 if(CHAR_PARAM==='male'){state.preset='hero';state.sex='male';state.params={...PRESETS.hero};
  $('charSel').value='male';$('presetSel').value='hero';$('sexSel').value='male';}
-loader.load(CHAR_PARAM==='male'?'./assets/donghua-hero-male.vrm':'./assets/donghua-hero.vrm',g=>{
+loader.load(CHAR_PARAM==='male'?'./assets/donghua-hero-male.vrm':CHAR_PARAM==='old'?'./assets/donghua-hero.vrm':'./assets/victoria-rubin.vrm',g=>{
  model=g.scene;heroModel=model;model.rotation.y=Math.PI;model.scale.setScalar(1.12);root.add(model);
  model.traverse(o=>{
   if(o.isBone){bones[o.name]=o;if(o.name.startsWith('HairJoint'))hairJoints.push(o);}
@@ -1673,7 +1673,7 @@ loader.load(CHAR_PARAM==='male'?'./assets/donghua-hero-male.vrm':'./assets/dongh
       alphaTest:0.42,alphaToCoverage:true,side:THREE.DoubleSide});hairMats.push(nm);}
     else if(/SKIN/.test(name)){nm=new THREE.MeshPhysicalMaterial({map,roughness:0.42,
       sheen:0.7,sheenColor:new THREE.Color(0xffd9c2),clearcoat:0.18,clearcoatRoughness:0.6,
-      alphaTest:/Body/.test(name)?0.42:0,alphaToCoverage:true,side:THREE.DoubleSide});skinMats.push(nm);}
+      alphaTest:/Body/.test(name)?0.42:0,alphaToCoverage:true,side:THREE.DoubleSide});nm.color.setHex(0xe6c4ac);skinMats.push(nm);}
     else if(/CLOTH/.test(name)){nm=new THREE.MeshPhysicalMaterial({map,roughness:0.55,
       sheen:0.8,sheenColor:new THREE.Color(0xa882ff),clearcoat:0.3,clearcoatRoughness:0.5,
       alphaTest:0.42,alphaToCoverage:true,side:THREE.DoubleSide});
@@ -1682,7 +1682,7 @@ loader.load(CHAR_PARAM==='male'?'./assets/donghua-hero-male.vrm':'./assets/dongh
      if(/Shoes/.test(name))clothMats.shoes=nm;nm.userData.cloth=true;}
     else if(/EYE|FACE/.test(name)){ // keep authored face art crisp, slight gloss on iris
      nm=new THREE.MeshBasicMaterial({map,transparent:/Eyeline|Eyelash|Brow|Highlight|Extra/.test(name),
-      alphaTest:/Iris/.test(name)?0.35:0,depthWrite:!/Eyeline|Eyelash|Brow|Highlight|Extra/.test(name),
+      alphaTest:/Eyeline|Eyelash|Brow|Extra/.test(name)?0.42:/Iris/.test(name)?0.05:0,depthWrite:!/Eyeline|Eyelash|Brow|Highlight|Extra/.test(name),
       side:THREE.DoubleSide});
      nm.polygonOffset=true;nm.polygonOffsetFactor=-2;nm.polygonOffsetUnits=-2;}
     else nm=new THREE.MeshStandardMaterial({map,roughness:0.7,side:THREE.DoubleSide});
@@ -1708,7 +1708,7 @@ loader.load(CHAR_PARAM==='male'?'./assets/donghua-hero-male.vrm':'./assets/dongh
  buildAnatomyLayers();
  applyParams();applyOutfit();applyHair();applyWeapon();applySkin();applySkinTone();
  $('loading').style.display='none';
- status(integratedActive()?'Hybrid heroine loaded (authored face/hair + integrated fitted body). Drag to orbit.':'Authored donghua character loaded. Drag to orbit.');
+ status(integratedActive()?'Victoria Rubin CC0 hybrid loaded (authored face/hair/hands + integrated fitted body). Drag to orbit.':'Authored donghua character loaded. Drag to orbit.');
  frame(1/60);window.ready=true;
 },ev=>{if(ev.total){const pct=Math.round(ev.loaded/ev.total*100);
   $('loadBar').style.width=pct+'%';$('loadMsg').textContent=`Downloading character… ${pct}%`;}},
@@ -2209,21 +2209,21 @@ function frame(dt,render=true){
   integrated.setOutfitTexture(coatTex(state.outfit));
   // HYBRID: authored VRM face + hair only, on the integrated ratio body.
   // VRM Body mesh hidden; its skeleton still drives face/hair/expressions.
-  integrated.setHybridHead(!!model);integrated.setHybridBody(!!model);
+  integrated.setHybridHead(!!model,true); // centre-part strand hair over authored faceintegrated.setHybridBody(!!model);
   if(model){model.visible=true;
    // parametric bone scales compound down the chain (hips*spine*chest*neck*
    // head ~= 0.24x wide) and would crush the authored face/hair: reset the
    // head chain to authored proportions, integrated body carries the ratio.
    for(const bn of['J_Bip_C_Hips','J_Bip_C_Spine','J_Bip_C_Chest','J_Bip_C_UpperChest','J_Bip_C_Neck'])
      if(bones[bn])bones[bn].scale.set(1,1,1);
-   if(bones['J_Bip_C_Head'])bones['J_Bip_C_Head'].scale.set(0.92,0.96,0.96);
+   if(bones['J_Bip_C_Head'])bones['J_Bip_C_Head'].scale.set(0.84,0.94,0.94); // narrower almond face
    for(const sd of['L','R']){ // authored hands reach past integrated cuffs
      if(bones['J_Bip_'+sd+'_UpperArm'])bones['J_Bip_'+sd+'_UpperArm'].scale.set(1,1.14,1);
      if(bones['J_Bip_'+sd+'_LowerArm'])bones['J_Bip_'+sd+'_LowerArm'].scale.set(1,1.14,1);}
-   model.position.z=-0.035; // authored shins sit inside integrated boots
+   model.position.set(0,-0.150,-0.035); // head meets collar, no neck gap // authored shins sit inside integrated boots
    vrmMeshes.body.forEach(m=>m.visible=true); // authored hands/legs (torso clipped in shader)
    vrmMeshes.face.forEach(m=>m.visible=true);
-   vrmMeshes.hair.forEach(m=>m.visible=true);
+   vrmMeshes.hair.forEach(m=>m.visible=false); // Victoria side-ponytail hidden; centre-part strand hair instead
    for(const p in bandages)if(p!=='head')bandages[p].visible=false;}
   garment.visible=false;bodysuit.visible=false;cloakMesh.visible=false;
   hairClumps.visible=false;hairAccGroup.visible=false;ornaments.visible=false;
