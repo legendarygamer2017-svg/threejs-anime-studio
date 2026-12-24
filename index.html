@@ -1,1 +1,110 @@
-<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000}canvas{display:block}</style><script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script></head><body><script type="module" src="./scene.js"></script></body></html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Three.js Anime Studio</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#9fd3e8;font-family:system-ui,sans-serif}
+canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;left:14px;top:12px;color:#fff;text-shadow:0 1px 6px #000a;pointer-events:none;z-index:2}
+#hud b{font-size:20px}#hud span{display:block;font-size:13px;opacity:.9}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
+</head><body>
+<div id="hud"><b>Three.js Anime Studio</b><span>Live 3D · auto-playing</span></div>
+<script type="module">
+import * as THREE from 'three';
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9fd3e8);
+scene.fog=new THREE.Fog(0xbfe0ea,18,55);
+const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,0.1,200);
+scene.add(new THREE.HemisphereLight(0xeaf6ff,0x4a6b3a,1.1));
+const sun=new THREE.DirectionalLight(0xffe9c4,2.6);
+sun.position.set(6,10,6);sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+const M=(c,r=0.8)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(80,40),M(0x5d8a42,1));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const path=new THREE.Mesh(new THREE.PlaneGeometry(80,2.4),M(0xb59a72,1));
+path.rotation.x=-Math.PI/2;path.position.y=0.02;path.receiveShadow=true;scene.add(path);
+function tree(x,z,s){const g=new THREE.Group();
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.12*s,0.3*s,3*s,10),M(0x5d3d26,0.95));
+ trunk.position.y=1.5*s;trunk.castShadow=true;g.add(trunk);
+ for(let i=0;i<5;i++){const leaf=new THREE.Mesh(new THREE.SphereGeometry((1.1-i*0.12)*s,18,14),M(i%2?0x3e7d34:0x4c9440,0.9));
+  leaf.position.set(Math.sin(i*2.4)*0.55*s,(3.1+i*0.42)*s,Math.cos(i*2.4)*0.55*s);
+  leaf.scale.y=0.82;leaf.castShadow=true;g.add(leaf);}
+ g.position.set(x,0,z);scene.add(g);}
+tree(-5,-4,1.2);tree(4.5,-5,1.4);tree(8,-3.5,1);tree(-9,-5,1.5);tree(1,-7,1.6);
+function house(x,z){const g=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.BoxGeometry(3,2,2.4),M(0xefe3cb,0.9));
+ body.position.y=1;body.castShadow=true;g.add(body);
+ const roof=new THREE.Mesh(new THREE.ConeGeometry(2.5,1.2,4),M(0x8a4a34,0.9));
+ roof.position.y=2.6;roof.rotation.y=Math.PI/4;roof.scale.set(1,1,0.82);roof.castShadow=true;g.add(roof);
+ const win=new THREE.Mesh(new THREE.PlaneGeometry(0.6,0.7),
+  new THREE.MeshStandardMaterial({color:0xffd98a,emissive:0xffa63d,emissiveIntensity:0.8}));
+ win.position.set(-0.7,1.1,1.21);g.add(win);
+ const win2=win.clone();win2.position.x=0.7;g.add(win2);
+ g.position.set(x,0,z);scene.add(g);}
+house(7,-9);house(-8,-10);
+// character: lathe dress, head, long hair, arms, staff with glowing crystal
+const hero=new THREE.Group();scene.add(hero);
+const dressPts=[[0.34,0],[0.30,0.25],[0.20,0.62],[0.155,0.92],[0.17,1.12],[0.13,1.28]].map(p=>new THREE.Vector2(p[0],p[1]));
+const dress=new THREE.Mesh(new THREE.LatheGeometry(dressPts,40),M(0x1f7a72,0.7));
+dress.castShadow=true;hero.add(dress);
+const torso=new THREE.Mesh(new THREE.SphereGeometry(0.19,24,18),M(0x24303a,0.7));
+torso.position.y=1.32;torso.scale.set(0.9,1.15,0.75);torso.castShadow=true;hero.add(torso);
+const head=new THREE.Mesh(new THREE.SphereGeometry(0.165,28,22),
+ new THREE.MeshPhysicalMaterial({color:0xf7d3b4,roughness:0.45,sheen:0.6}));
+head.position.y=1.68;head.scale.set(0.92,1.08,0.95);head.castShadow=true;hero.add(head);
+const hairMat=new THREE.MeshPhysicalMaterial({color:0x6a4fd0,roughness:0.4,sheen:1});
+const hair=new THREE.Mesh(new THREE.SphereGeometry(0.185,28,22),hairMat);
+hair.position.set(0,1.74,-0.035);hair.scale.set(1,1.12,1);hero.add(hair);
+const hairBack=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.09,0.85,18),hairMat);
+hairBack.position.set(0,1.28,-0.16);hairBack.castShadow=true;hero.add(hairBack);
+for(const sd of[-1,1]){
+ const eye=new THREE.Mesh(new THREE.SphereGeometry(0.022,12,10),M(0x2a1404,0.3));
+ eye.position.set(sd*0.058,1.70,0.145);hero.add(eye);
+ const arm=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.038,0.55,12),M(0xf3ead6,0.75));
+ arm.position.set(sd*0.24,1.18,0.02);arm.rotation.z=sd*0.35;arm.castShadow=true;hero.add(arm);
+}
+const staff=new THREE.Group();staff.position.set(0.34,0,0.10);hero.add(staff);
+const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.022,1.9,10),M(0x4a3220,0.6));
+pole.position.y=0.95;pole.castShadow=true;staff.add(pole);
+const crystal=new THREE.Mesh(new THREE.OctahedronGeometry(0.09),
+ new THREE.MeshPhysicalMaterial({color:0xaef4ff,emissive:0x22c4dc,emissiveIntensity:1.8,roughness:0.15,flatShading:true}));
+crystal.position.y=2.02;crystal.scale.set(0.72,1.45,0.72);staff.add(crystal);
+const magic=new THREE.PointLight(0x8df6ff,6,6);magic.position.y=2.02;staff.add(magic);
+// petals
+const N=260,pos=new Float32Array(N*3),seed=[];
+for(let i=0;i<N;i++){seed.push([Math.random()*24-12,Math.random()*3.5+0.3,Math.random()*10-5,Math.random()*6.28]);}
+const petGeo=new THREE.BufferGeometry();petGeo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+const petals=new THREE.Points(petGeo,new THREE.PointsMaterial({color:0xffd9e8,size:0.07,transparent:true,opacity:0.9}));
+petals.frustumCulled=false;scene.add(petals);
+addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);
+ camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
+const clock=new THREE.Clock();
+function animate(){
+ requestAnimationFrame(animate);
+ const t=clock.getElapsedTime();
+ const x=Math.sin(t*0.22)*3.2;
+ hero.position.set(x,Math.abs(Math.sin(t*4.4))*0.045,0);
+ hero.rotation.y=Math.cos(t*0.22)>0?0.55:-0.55;
+ hero.rotation.z=Math.sin(t*4.4)*0.03;
+ hairBack.rotation.x=Math.sin(t*2.2)*0.08;
+ crystal.rotation.y=t*2.4;
+ magic.intensity=5+Math.sin(t*5)*2;
+ for(let i=0;i<N;i++){const s=seed[i];
+  pos.set([s[0]+Math.sin(t*0.7+s[3]),s[1]+Math.sin(t*1.1+s[3]*2)*0.3,s[2]],i*3);}
+ petGeo.attributes.position.needsUpdate=true;
+ camera.position.set(x*0.55+2.6,1.9+Math.sin(t*0.3)*0.25,5.6);
+ camera.lookAt(x,1.15,0);
+ renderer.render(scene,camera);
+}
+animate();
+window.ready=true;
+</script>
+</body></html>
