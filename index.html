@@ -104,6 +104,7 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
   <option value="low">Low angle hero</option>
   <option value="orbit">Orbit (auto rotate)</option>
   <option value="free">Free orbit (drag)</option>
+  <option value="world">🌍 Open world aerial</option>
  </select>
  <h3>Character generator</h3>
  <label>Character</label>
@@ -152,6 +153,8 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
  <select id="poseSel">
   <option value="auto" selected>Auto (timeline)</option>
   <option value="idle">Idle</option><option value="walk">Walk</option>
+  <option value="run">Run</option><option value="dodge">Dodge</option>
+  <option value="hit">Hit react</option><option value="talk">Talk</option>
   <option value="cast">Cast spell</option><option value="fight">Fight stance</option>
   <option value="wave">Wave</option><option value="point">Point</option>
   <option value="bow">Bow</option><option value="combo">Ground combo ⚔</option><option value="fan">🪭 Fan combat</option>
@@ -206,6 +209,7 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
   <option value="sunset">Sunset field</option><option value="night">Night</option>
   <option value="town">Open-world town</option><option value="interior">House interior</option>
   <option value="building">🏢 Building (below)</option>
+  <option value="openworld">🌍 Huge open world (CC0)</option>
  </select></div><div><label>Weather / effects</label>
  <select id="weatherSel">
   <option value="sparkle" selected>Magic sparkles</option><option value="petals">Petals</option>
@@ -274,7 +278,7 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
  <p class="hint">Original skills: barrier shell, attraction/repulsion orbs, combined purple orb, blink teleport, star domain.</p>
  <h3>View distance / LOD</h3>
  <div class="sliderRow"><span>Range (m)</span>
- <input type="range" id="sl_viewDist" min="15" max="200" step="5" value="200">
+ <input type="range" id="sl_viewDist" min="15" max="800" step="5" value="800">
  <output id="out_viewDist">Full</output></div>
  <p class="hint" id="lodInfo">Default full open-world view. Lower range culls far entities (LOD).</p>
  <h3>Hair catalogue</h3>
@@ -319,6 +323,35 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
  </select>
  <div class="row"><button id="enterBtn">🚪 Enter building</button>
  <button id="exitBtn">Exit building</button></div>
+ <h3>🌍 CC0 library &amp; open world</h3>
+ <div class="grid"><div><label>Category</label><select id="cc0CatSel"></select></div>
+ <div><label>Search</label><input type="text" id="cc0Search" placeholder="cat, castle, car…"></div></div>
+ <label>Model (CC0 — Kenney)</label><select id="cc0ModelSel"></select>
+ <div class="row"><button id="cc0AddBtn">＋ Add to scene</button>
+ <button id="cc0ClearBtn">Clear added</button></div>
+ <div class="row" style="margin-top:6px"><button id="cc0FullBtn">📚 Full catalogue (4,764)</button></div>
+ <div class="row" style="margin-top:6px"><button id="worldBtn">🌍 Build huge open world</button>
+ <button id="worldClearBtn">Hide world</button></div>
+ <p class="hint" id="cc0Info">242 curated CC0 models: characters, animals, buildings, structures, vehicles, nature, objects. Full catalogue loads all 50 Kenney packs. Open world = 520m map, city/suburb/fantasy/nature/harbour.</p>
+ <h3>🎬 REBORN cast, props &amp; zones</h3>
+ <label>Cast preset (CC0 authored, no overlay)</label><select id="castSel"></select>
+ <div class="row"><button id="castBtn">⭐ Apply cast preset</button>
+ <button id="zonesBtn">🗺 Build REBORN zones</button></div>
+ <label>Prop</label><select id="propSel">
+  <option value="all" selected>All props</option><option value="blackKey">🗝 Black key</option>
+  <option value="systemWindow">🪟 System window</option><option value="sword">⚔ Awakened sword</option>
+  <option value="crystal">💎 Ranking crystal</option><option value="egg">🥚 Golden egg</option>
+  <option value="phoenix">🔥 Baby phoenix</option><option value="bossCore">👁 Boss core</option></select>
+ <label>Zone (camera jump)</label><select id="zoneSel"></select>
+ <label>Camera shot preview (no recording)</label><select id="shotSel">
+  <option value="establishing">Establishing wide</option><option value="crane">Crane reveal</option>
+  <option value="dolly">Dolly push-in</option><option value="tracking">Tracking side</option>
+  <option value="orbit90">Orbit arc</option><option value="lowHero">Low hero</option>
+  <option value="closeEyes">Close-up eyes</option><option value="overShoulder">Over-shoulder</option>
+  <option value="aerial">Aerial gate</option></select>
+ <div class="row"><button id="shotBtn">🎥 Preview shot</button>
+ <button id="npcBtn">🧑 Spawn NPC crowd</button></div>
+ <p class="hint" id="castInfo">Kael / Lilith / Serena / Dorian on CC0 authored models. Zones inside the huge open world. Approval screenshots first — no episode shooting yet.</p>
  <h3>Buildings — parametric</h3>
  <label>Building type</label><select id="buildingSel"></select>
  <div class="sliderRow"><span>Floors</span><input type="range" id="sl_bFloors" min="1" max="10" step="1" value="5"><output id="out_bFloors">5</output></div>
@@ -401,12 +434,16 @@ import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {PRESETS,SEX_BASE,PARAM_RANGES,applyCharacterParams} from './character-generator.js';
 import {bodyCapsules,collidePoint,minClearance} from './collision-library.js';
 import {createDamageState,applyDamage,healDamage,tickRecovery,damageModifiers,damageSummary} from './damage-system.js';
 import {SUMMONS,buildPortal} from './summon-library.js';
 import {BUILDINGS,BUILDING_TYPES,buildBuilding,disposeBuilding} from './buildings-library.js';
 import {createIntegratedHeroine} from './heroine-body.js';
+import {CC0_LIBRARY,CC0_CATEGORIES,CC0_CATALOG_URL,createCC0} from './cc0-library.js';
+import {REBORN_CAST,REBORN_ZONES,createReborn} from './reborn-library.js';
+import {createWaterWorld,WATER_ZONES} from './water-library.js';
 const $=id=>document.getElementById(id);
 const state={t:0,playing:true,speed:1,loop:true,camera:'follow',pose:'auto',expr:'smile',
  hair:'long',hairColor:0x3a2a5c,outfit:'black',weapon:'fan',scene:'dungeon',weather:'sparkle',
@@ -431,7 +468,7 @@ const MAX_ANISO=renderer.capabilities.getMaxAnisotropy();
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x14313d);
 scene.fog=new THREE.FogExp2(0x1a3d47,0.028);
-const camera=new THREE.PerspectiveCamera(36,innerWidth/innerHeight,0.1,220);
+const camera=new THREE.PerspectiveCamera(36,innerWidth/innerHeight,0.1,1600);
 camera.position.set(2.4,1.7,4.6);
 // cinematic donghua lighting: teal ambient, amber key/rim, soft beauty fill, violet magic
 const hemi=new THREE.HemisphereLight(0x9fd4de,0x1c2c26,0.85);scene.add(hemi);
@@ -835,6 +872,10 @@ const interiorGroup=new THREE.Group();interiorGroup.visible=false;scene.add(inte
 // ---------- parametric buildings ----------
 const buildingGroup=new THREE.Group();buildingGroup.visible=false;scene.add(buildingGroup);
 window.__buildingGroup=buildingGroup;
+const cc0=createCC0(THREE,new GLTFLoader(),SkeletonUtils,scene,msg=>status(msg));
+const waterWorld=createWaterWorld(THREE);scene.add(waterWorld.group);waterWorld.group.visible=false;
+window.__waterWorld=waterWorld;window.__cc0=cc0;
+const reborn=createReborn(THREE,scene,msg=>status(msg));window.__reborn=reborn;
 let currentBuilding=null,buildingMode='exterior';
 function rebuildBuilding(){const type=$('buildingSel').value||'office';
  const col=$('bColorSel').value;
@@ -906,6 +947,7 @@ const SCENES={
  night:{bg:0x101c34,fog:0x182842,density:0.02,sun:0x9fb8ff,si:0.8,hemi:0.55,ground:'grass',plaza:0,path:1,nature:1,forest:0,houses:1,castle:0,dungeon:0,water:0,pond:1,night:1,backdrop:0,lantern:1,warm:0.05},
  town:{bg:0x9fc4e0,fog:0xc4dcec,density:0.010,sun:0xffe6bb,si:2.7,hemi:0.95,ground:'stone',plaza:1,path:1,nature:1,forest:0,houses:0,castle:0,dungeon:0,water:0,pond:0,night:0,backdrop:1,lantern:1,warm:0.2,town:1},
  building:{bg:0x9fc4e0,fog:0xc4dcec,density:0.009,sun:0xffe6bb,si:2.8,hemi:1.0,ground:'grass',plaza:0,path:1,nature:0,forest:0,houses:0,castle:0,dungeon:0,water:0,pond:0,night:0,backdrop:1,lantern:0,warm:0.15,building:1},
+ openworld:{bg:0x8fc7e8,fog:0xc4dcea,density:0.0011,sun:0xffe9c4,si:1.55,hemi:0.5,ground:'grass',plaza:0,path:0,nature:0,forest:0,houses:0,castle:0,dungeon:0,water:0,pond:0,night:0,backdrop:1,lantern:0,warm:0.12,world:1},
  interior:{bg:0x2a2118,fog:0x2a2118,density:0.004,sun:0xffd9a8,si:1.0,hemi:0.9,ground:'stone',plaza:0,path:0,nature:0,forest:0,houses:0,castle:0,dungeon:0,water:0,pond:0,night:0,backdrop:0,lantern:0,warm:0.5,interior:1}};
 let appliedScene='';
 function applyScene(name){if(name===appliedScene)return;appliedScene=name;const P=SCENES[name];
@@ -920,6 +962,7 @@ function applyScene(name){if(name===appliedScene)return;appliedScene=name;const 
  backdrop.visible=!!P.backdrop;lanterns.forEach(l=>l.visible=!!P.lantern);
  townGroup.visible=!!P.town;interiorGroup.visible=!!P.interior;
  if(window.__buildingGroup)window.__buildingGroup.visible=!!P.building;
+ if(window.__cc0&&window.__cc0.stats().world>0)window.__cc0.worldGroup.visible=!!P.world;
  grade.uniforms.warm.value=P.warm;}
 function applyWeather(){const w=WEATHER[state.weather];
  particles.visible=state.weather!=='clear';
@@ -1667,7 +1710,7 @@ function applyParams(){derived=applyCharacterParams(bones,root,state.params);
  bustForms.forEach(bf=>bf.scale.set(0.82*chestP,0.88*Math.sqrt(chestP),0.45*chestP));
  const grey=new THREE.Color(0xd8dce4),tint=new THREE.Color(state.hairColor);
  const c=tint.clone().lerp(grey,derived.greyMix*0.85);
- hairMats.forEach(m=>{if(isCC0)m.color.setHex(CHAR_KEY==='victoria'?0xdccfec:0xffffff);else m.color.copy(c).multiplyScalar(0.42);});hairAddonMat.color.copy(c).multiplyScalar(0.6);}
+ hairMats.forEach(m=>{if(isCC0)m.color.setHex(window.__castTint??(CHAR_KEY==='victoria'?0xdccfec:0xffffff));else m.color.copy(c).multiplyScalar(0.42);});hairAddonMat.color.copy(c).multiplyScalar(0.6);}
 
 // ---- All 11 VRoid CC0 models (pixiv sample models, licence CC0 in each file:
 // allowedUserName Everyone, commercial Allow — verified from file metadata).
@@ -1781,6 +1824,8 @@ loader.load(CHAR_MODEL.url,g=>{
  $('loading').style.display='none';
  status(isCC0?CHAR_MODEL.label+' CC0 original hair + outfit loaded. Drag to orbit.':CHAR_MODEL.label+' (backup) loaded. Drag to orbit.');
  frame(1/60);window.ready=true;
+ {const cp=new URLSearchParams(location.search).get('cast');
+  if(cp&&window.__applyCast)setTimeout(()=>window.__applyCast(cp),300);}
 },ev=>{if(ev.total){const pct=Math.round(ev.loaded/ev.total*100);
   $('loadBar').style.width=pct+'%';$('loadMsg').textContent=`Downloading character… ${pct}%`;}},
  e=>{$('loadMsg').innerHTML='Could not load <b>'+CHAR_MODEL.label+'</b>.<br>'+
@@ -1916,12 +1961,13 @@ $('renderRangeBtn').addEventListener('click',async()=>{
 $('hairAccSel').addEventListener('change',e=>{state.skin.hairAccessory=e.target.value;applyHairCatalogue();applyAnatomyLayer();});
 $('sl_hairVolume').addEventListener('input',e=>{state.skin.hairVolume=parseFloat(e.target.value);
  $('out_hairVolume').textContent=state.skin.hairVolume.toFixed(2);applyHairCatalogue();applyAnatomyLayer();});
-let viewDist=200;
+let viewDist=800;
 $('sl_viewDist').addEventListener('input',e=>{viewDist=parseFloat(e.target.value);
- $('out_viewDist').textContent=viewDist>=200?'Full':viewDist+'m';
- camera.far=Math.max(60,viewDist*1.6);camera.updateProjectionMatrix();
- $('lodInfo').textContent=viewDist>=200?'Full open-world view — nothing culled.':
-  'Viewer range '+viewDist+'m — far entities culled (LOD).';});
+ $('out_viewDist').textContent=viewDist>=800?'Full':viewDist+'m';
+ camera.far=Math.max(120,viewDist*2.2);camera.updateProjectionMatrix();
+ const r=cc0.applyViewRange(viewDist,0);
+ $('lodInfo').textContent=viewDist>=800?'Full open-world view — nothing culled.':
+  'Viewer range '+viewDist+'m — '+r.visible+' visible, '+r.culled+' culled (LOD).';});
 const LIFE_STAGES={
  infant:{sex:'female',params:{height:0.42,muscle:0.62,shoulder:0.72,hip:0.85,face:1.18,chest:0.72,waist:0.95,neck:0.78,legs:0.84,age:0,weight:0.85},
   traits:{courage:0.2,kindness:0.9,curiosity:0.9,temper:0.5,energy:0.4}},
@@ -2028,10 +2074,149 @@ $('topBtn').addEventListener('click',()=>$('panelBody').scrollTo({top:0,behavior
 addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))return;
  if(e.key==='Escape'&&$('panel').style.display!=='none')closePanel();
  else if(e.key.toLowerCase()==='c'){$('panel').style.display==='none'?openPanel():closePanel();}});
+
+// ---------- CC0 library selector + huge open world ----------
+{const catSel=$('cc0CatSel'),modelSel=$('cc0ModelSel'),search=$('cc0Search');
+ let fullCatalog=null;
+ for(const c of CC0_CATEGORIES){const o=document.createElement('option');o.value=c;o.textContent=c;catSel.appendChild(o);}
+ const allOpt=document.createElement('option');allOpt.value='__all';allOpt.textContent='All curated (242)';catSel.appendChild(allOpt);
+ function entries(){
+  const q=search.value.trim().toLowerCase();
+  let list=fullCatalog||CC0_LIBRARY;
+  if(!fullCatalog&&catSel.value!=='__all')list=list.filter(e=>e.cat===catSel.value);
+  if(q)list=list.filter(e=>(e.label+' '+e.pack+' '+(e.cat||'')).toLowerCase().includes(q));
+  return list.slice(0,600);}
+ function refresh(){const list=entries();modelSel.innerHTML='';
+  for(const e of list){const o=document.createElement('option');
+   o.value=e.file;o.textContent=e.label+' · '+e.pack;o._entry=e;modelSel.appendChild(o);}
+  $('cc0Info').textContent=list.length+' models shown'+(fullCatalog?' from full catalogue (4,764, search to filter)':' curated CC0')
+   +' — characters, animals, buildings, structures, vehicles, nature, objects.';}
+ catSel.addEventListener('change',refresh);search.addEventListener('input',refresh);refresh();
+ $('cc0AddBtn').addEventListener('click',async()=>{
+  const e=modelSel.selectedOptions[0]&&modelSel.selectedOptions[0]._entry;
+  if(!e){status('Pick a CC0 model first.');return;}
+  status('Loading '+e.label+' (CC0)…');
+  try{await cc0.add(e,0);}catch(err){status('⚠ Could not load '+e.label+' — mirror offline? Pick another model.');}});
+ $('cc0ClearBtn').addEventListener('click',()=>cc0.clearAdded());
+ $('cc0FullBtn').addEventListener('click',async()=>{
+  status('📚 Loading full CC0 catalogue (50 packs, 4,764 models)…');
+  try{const r=await fetch(CC0_CATALOG_URL);const data=await r.json();
+   fullCatalog=data.packs.flatMap(pk=>pk.models.map(m=>({cat:pk.name,label:m.name,pack:pk.id,
+    file:m.file,target:3})));
+   refresh();status('📚 Full catalogue ready — '+fullCatalog.length+' CC0 models. Search to filter.');
+  }catch(err){status('⚠ Catalogue load failed — curated 242 still available.');}});
+ $('worldBtn').addEventListener('click',async()=>{
+  state.scene='openworld';$('sceneSel').value='openworld';appliedScene='';
+  state.camera='world';$('cameraSel').value='world';
+  try{Object.assign(sun.shadow.camera,{left:-130,right:130,top:130,bottom:-130,near:1,far:320});
+   sun.shadow.camera.updateProjectionMatrix();
+   await cc0.buildWorld();reborn.buildZones();window.__waterStats=waterWorld.build();waterWorld.group.visible=true;cc0.applyViewRange(viewDist,0);}
+  catch(err){status('⚠ Open world build failed — check connection, try again.');}});
+ $('worldClearBtn').addEventListener('click',()=>cc0.clearWorld());
+ window.__buildWorld=async()=>{state.scene='openworld';$('sceneSel').value='openworld';appliedScene='';
+  state.camera='world';$('cameraSel').value='world';
+  Object.assign(sun.shadow.camera,{left:-130,right:130,top:130,bottom:-130,near:1,far:320});
+  sun.shadow.camera.updateProjectionMatrix();
+  const r=await cc0.buildWorld();reborn.buildZones();window.__waterStats=waterWorld.build();waterWorld.group.visible=true;cc0.applyViewRange(viewDist,0);return r;};}
+
+
+// ---------- REBORN cast presets / props / zones (approval build, no shooting yet) ----------
+{const castSel=$('castSel'),zoneSel=$('zoneSel');
+ for(const k in REBORN_CAST){const o=document.createElement('option');
+  o.value=k;o.textContent=REBORN_CAST[k].label;castSel.appendChild(o);}
+ for(const z of [...REBORN_ZONES,...WATER_ZONES]){const o=document.createElement('option');
+  o.value=z.id;o.textContent=z.label;zoneSel.appendChild(o);}
+ const castParam=new URLSearchParams(location.search).get('cast');
+ function applyCast(key){
+  const c=REBORN_CAST[key];if(!c)return;
+  if(CHAR_KEY!==c.char){const u=new URL(location.href);
+   u.searchParams.set('char',c.char);u.searchParams.set('cast',key);location.href=u.toString();return;}
+  window.__castTint=c.hair;state.hairColor=c.hair;
+  state.outfit=c.outfit;$('outfitSel').value=c.outfit;
+  state.weapon=c.weapon;$('weaponSel').value=c.weapon;
+  state.pose=c.pose;$('poseSel').value=c.pose;
+  if(c.cloth){clothColors.sleeves=c.cloth[0];clothColors.bottoms=c.cloth[1];for(const [m,hex] of [[clothMats.tops,c.cloth[0]],[clothMats.bottoms,c.cloth[1]]])if(m){m.color.set(hex);if(m.userData.baseColor)m.userData.baseColor.set(hex);m.needsUpdate=true;}}
+  reborn.showProp('all');
+  $('castInfo').textContent=c.label+' — '+c.note+'. CC0 authored model, recolour + props only.';
+  status('⭐ Cast preset: '+c.label);applyParams();applyOutfit();applyWeapon();}
+ $('castBtn').addEventListener('click',()=>applyCast(castSel.value));
+ $('zonesBtn').addEventListener('click',async()=>{await window.__buildWorld();});
+ $('propSel').addEventListener('change',e=>reborn.showProp(e.target.value));
+ zoneSel.addEventListener('change',async()=>{
+  const z=[...REBORN_ZONES,...WATER_ZONES].find(v=>v.id===zoneSel.value);if(!z)return;
+  await window.__buildWorld();
+  window.__zoneCam={x:z.x,z:z.z,dx:z.dx,dz:z.dz,h:z.h};state.camera='zone';status('🗺 Zone: '+z.label);});
+ window.__applyCast=applyCast;window.__castPresets=REBORN_CAST;window.__zones=REBORN_ZONES;
+ // Poly Haven HDRI (CC0, CORS *) for realistic sky/reflections in open world
+ let hdriLoaded=false;
+ window.__loadHDRI=()=>{if(hdriLoaded)return;hdriLoaded=true;
+  new RGBELoader().load('https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloofendal_48d_partly_cloudy_puresky_2k.hdr',
+   tex=>{tex.mapping=THREE.EquirectangularReflectionMapping;
+    scene.environment=tex;scene.environmentIntensity=0.32;
+    status('🌤 Poly Haven CC0 HDRI sky/reflections loaded.');},
+   undefined,()=>{hdriLoaded=false;});};
+ const origBuild=window.__buildWorld;
+ window.__buildWorld=async()=>{const r=await origBuild();window.__loadHDRI();return r;};
+ // camera shot previews: CatmullRom path + look curve, smooth, no shake/zoom
+ const SHOTS={
+  establishing:{p:[[38,22,52],[24,14,38],[14,8,26]],l:[[0,2,0],[0,1.6,0],[0,1.4,0]]},
+  crane:{p:[[6,1.2,9],[8,7,13],[12,16,20]],l:[[0,1.4,0],[0,1.2,0],[0,1,0]]},
+  dolly:{p:[[0.4,1.6,7.5],[0.3,1.55,4.2],[0.25,1.5,2.2]],l:[[0,1.35,0],[0,1.4,0],[0,1.45,0]]},
+  tracking:{p:[[-7,1.7,5.5],[0,1.7,5.5],[7,1.7,5.5]],l:[[-3,1.3,0],[0,1.3,0],[3,1.3,0]]},
+  orbit90:{p:[[6,2.2,2],[3.5,2.4,5.5],[-1,2.2,6.5]],l:[[0,1.3,0],[0,1.3,0],[0,1.3,0]]},
+  lowHero:{p:[[2.6,0.45,4.6],[1.8,0.7,3.6],[1.2,1.0,2.8]],l:[[0,1.5,0],[0,1.5,0],[0,1.5,0]]},
+  closeEyes:{p:[[0.55,1.62,1.7],[0.42,1.60,1.25],[0.34,1.58,0.95]],l:[[0,1.52,0],[0,1.52,0],[0,1.52,0]]},
+  overShoulder:{p:[[-1.1,1.75,-1.9],[-0.9,1.7,-1.5],[-0.7,1.65,-1.15]],l:[[0.4,1.35,2],[0.3,1.35,2],[0.2,1.35,2]]},
+  aerial:{p:[[70,58,96],[48,42,70],[30,30,48]],l:[[0,0,0],[0,0,0],[0,1,0]]}};
+ let shotT=-1,shotCurve=null,shotLook=null;
+ $('shotBtn').addEventListener('click',()=>{
+  const sh=SHOTS[$('shotSel').value];if(!sh)return;
+  shotCurve=new THREE.CatmullRomCurve3(sh.p.map(v=>new THREE.Vector3(...v)));
+  shotLook=new THREE.CatmullRomCurve3(sh.l.map(v=>new THREE.Vector3(...v)));
+  shotT=0;status('🎥 Shot preview: '+$('shotSel').value+' (no recording)');});
+ window.__shotTick=dt=>{if(shotT<0)return;shotT+=dt/6;
+  if(shotT>=1){shotT=-1;window.__shotCam=null;return;}
+  const e=shotT*shotT*(3-2*shotT);
+  window.__shotCam={pos:shotCurve.getPointAt(e),look:shotLook.getPointAt(e)};};
+ window.__shots=Object.keys(SHOTS);
+ // NPC crowd: waypoint wander on roads/plaza, profession labels, deterministic seed
+ const npcs=[];let npcSeed=987654;
+ const nrnd=()=>{npcSeed=(npcSeed*1103515245+12345)%2147483648;return npcSeed/2147483648;};
+ const PROFESSIONS=['Hunter','Guild clerk','Merchant','Healer','Guard','Student','Teacher','Porter','Blacksmith','Fisher','Farmer','Reporter'];
+ $('npcBtn').addEventListener('click',async()=>{
+  status('🧑 Spawning NPC crowd…');
+  const pool=window.studio.cc0Library.filter(e=>e.cat==='Characters'&&
+   (e.pack==='mini-characters'||e.pack==='blocky-characters'||e.pack==='kaykit-adventurers'));
+  for(let i=0;i<24;i++){const e=pool[Math.floor(nrnd()*pool.length)];
+   try{const obj=await cc0.place(e,cc0.worldGroup,(nrnd()-0.5)*70,(nrnd()-0.5)*70,0,1,true);
+    obj.visible=true;
+    const cv=document.createElement('canvas');cv.width=256;cv.height=56;
+    const g=cv.getContext('2d');g.font='bold 30px system-ui';g.textAlign='center';
+    g.shadowColor='rgba(0,0,0,.7)';g.shadowBlur=6;g.fillStyle='#fff';
+    g.fillText(PROFESSIONS[i%PROFESSIONS.length],128,38);
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial(
+     {map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false}));
+    sp.scale.set(1.7,0.37,1);sp.position.y=2.15;obj.add(sp);
+    npcs.push({obj,tx:(nrnd()-0.5)*90,tz:(nrnd()-0.5)*90,
+     speed:0.7+nrnd()*0.9,phase:nrnd()*6.28,profession:PROFESSIONS[i%PROFESSIONS.length]});
+   }catch(err){console.warn('npc',e.file,err);}}
+  cc0.worldGroup.visible=true;
+  status('🧑 NPC crowd ready — '+npcs.length+' wandering (hunter/guild/merchant/healer/guard…).');});
+ window.__npcs=npcs;
+ window.__npcTick=(dt,t)=>{for(const n of npcs){const p=n.obj.position;
+   const dx=n.tx-p.x,dz=n.tz-p.z,d=Math.hypot(dx,dz);
+   if(d<1.2){n.tx=(nrnd()-0.5)*110;n.tz=(nrnd()-0.5)*110;continue;}
+   p.x+=dx/d*n.speed*dt;p.z+=dz/d*n.speed*dt;
+   n.obj.rotation.y=Math.atan2(dx,dz);
+   p.y=Math.abs(Math.sin(t*7+n.phase))*0.045;}};
+ if(castParam&&REBORN_CAST[castParam]){castSel.value=castParam;
+  window.__castTint=REBORN_CAST[castParam].hair;
+  setTimeout(()=>applyCast(castParam),2500);}}
+
 // jump-nav chips built from section headings; header stays pinned while body scrolls
 {const nav=$('jumpNav'),body=$('panelBody');
  const wanted=['Camera','Character generator','Pose & face','World','Party','Shadow summon',
-  'Skin & accessories','Buildings','Cloth fit','Damage','Record'];
+  'Skin & accessories','CC0 library','REBORN cast','Buildings','Cloth fit','Damage','Record'];
  const heads=[...body.querySelectorAll('h3')];
  for(const w of wanted){const h=heads.find(x=>x.textContent.trim().startsWith(w));if(!h)continue;
   const chip=document.createElement('button');chip.type='button';
@@ -2050,7 +2235,7 @@ addEventListener('pointermove',e=>{if(!dragging)return;
  if(state.camera!=='free'&&state.camera!=='orbit'){state.camera='free';$('cameraSel').value='free';
   status('Camera: Free orbit (drag)');}});
 addEventListener('wheel',e=>{if(e.target.closest&&e.target.closest('#panel'))return;
- state.zoom=Math.max(0.4,Math.min(2.6,state.zoom*(e.deltaY>0?1.09:0.92)));},{passive:true});
+ state.zoom=Math.max(0.4,Math.min(6,state.zoom*(e.deltaY>0?1.09:0.92)));},{passive:true});
 let recorder=null,chunks=[];
 $('recordBtn').addEventListener('click',()=>{
  if(state.recording){recorder.stop();return;}
@@ -2169,7 +2354,7 @@ function fitGarmentToBody(dt,walking,cast,pose){
 const EXPR={neutral:{},smile:{},joy:{3:0.70,2:0.25},
  determined:{1:0.5},sad:{4:0.9},surprised:{5:0.95},angry:{1:0.95},
  sleepy:{13:0.55,2:0.25}};
-let elapsed=0,walkPhase=0,frameCount=0,lastCapsules=[],lastCapsuleNames=[],lastClearance={};
+let elapsed=0,walkPhase=0,frameCount=0,moveX=0,moveDir=1,moveSpeed=0,lastCapsules=[],lastCapsuleNames=[],lastClearance={};
 const _v=new THREE.Vector3(),_v2=new THREE.Vector3();
 function segInfo(t){if(t<12)return['Walk →',-2.6+(t/12)*2.8,'walk'];
  if(t<19)return['Cast ✦',0.2,'cast'];return['Sunset walk →',0.2+((t-19)/11)*2.6,'walk'];}
@@ -2185,49 +2370,71 @@ function frame(dt,render=true){
    else{state.t=DURATION;state.playing=false;$('playBtn').textContent='▶ Play';}}}
  const t=state.t,[seg,xAuto,autoPose]=segInfo(t);
  const pose=state.pose==='auto'?autoPose:state.pose;
- const x=(state.pose==='auto'?xAuto:0)+teleportX;
  $('scrub').value=t;$('timeLabel').textContent=t.toFixed(1)+'s / 30s';$('segLabel').textContent=seg;
  const sceneName=state.scene==='auto'?(t>=19?'sunset':'village'):state.scene;
  applyScene(sceneName);
  const cast=(pose==='cast'||pose==='barrage')?1:pose==='air'?0.65:pose==='fan'?0.32:0;
  const airLift=pose==='air'?0.62+Math.sin(elapsed*2.1)*0.09:0;
- const walking=pose==='walk';
- if(walking)walkPhase+=dt*5.4*dm.speedScale*derived.swaySpeed;
+ const running=pose==='run',walking=pose==='walk'||running;
+ const gaitRate=running?9.4:5.4;
+ if(walking)walkPhase+=dt*gaitRate*dm.speedScale*derived.swaySpeed;
+ // stride-matched root motion (no foot slide): speed = cycle rate x stride length,
+ // ping-pong between -4.5m and +4.5m, turning at each end.
+ moveSpeed=walking?(gaitRate/(2*Math.PI))*(running?2.25:1.35)*dm.speedScale:0;
+ if(walking&&state.pose!=='auto'){moveX+=moveDir*moveSpeed*dt;
+  if(moveX>4.5){moveX=4.5;moveDir=-1;}if(moveX<-4.5){moveX=-4.5;moveDir=1;}}
+ const dodgeCyc=pose==='dodge'?(elapsed%1.25)/1.25:0;
+ const dodgeSide=pose==='dodge'?Math.sin(dodgeCyc*Math.PI*2)*0.85:0;
+ const hitCyc=pose==='hit'?(elapsed%1.1)/1.1:0;
+ const hitRecoil=pose==='hit'?Math.sin(Math.min(1,hitCyc*1.6)*Math.PI):0;
+ window.__moveStats={pose,rootX:moveX,dir:moveDir,speed:moveSpeed,phase:walkPhase,
+  stride:running?2.25:1.35,gaitRate};
+ const x=(state.pose==='auto'?xAuto:(walking?moveX:0))+teleportX;
  const ph=walkPhase,swing=Math.sin(ph);
- const limpBob=walking?(Math.abs(Math.sin(ph))*0.045+
+ const limpBob=walking?(Math.abs(Math.sin(ph))*(running?0.085:0.045)+
    Math.max(dm.legLLimp,dm.legRLimp)*Math.max(0,Math.sin(ph))*0.035):0;
  const bob=walking?limpBob:Math.sin(elapsed*1.8*derived.swaySpeed)*0.012-cast*0.02;
- const faceYaw=walking?0.85:pose==='air'?0.30:pose==='combo'||pose==='fan'?0.55:cast?0.08:pose==='fight'?0.42:0.06;
- root.position.set(x,bob+airLift+(integratedActive()?0:(derived.legLift||0)*state.params.height),0);root.rotation.y=faceYaw;
- blobShadow.position.x=x;blobShadow.material.opacity=pose==='air'?0.26:0.5;
+ const faceYaw=walking?0.85*moveDir:pose==='dodge'?0.55:pose==='hit'?-0.25:pose==='talk'?0.10:pose==='air'?0.30:pose==='combo'||pose==='fan'?0.55:cast?0.08:pose==='fight'?0.42:0.06;
+ root.position.set(x,bob+airLift-(pose==='dodge'?Math.sin(dodgeCyc*Math.PI)*0.16:0)-(pose==='hit'?hitRecoil*0.07:0)+(integratedActive()?0:(derived.legLift||0)*state.params.height),0);root.rotation.y=faceYaw;
+ blobShadow.position.x=x;blobShadow.position.z=dodgeSide;root.position.z=dodgeSide-hitRecoil*0.28;blobShadow.material.opacity=pose==='air'?0.26:0.5;
  blobShadow.scale.setScalar(pose==='air'?0.8:1);blobShadow.scale.y=0.85*(pose==='air'?0.8:1);
  garment.position.y=0;
  const bowLean=pose==='bow'?0.42+Math.sin(elapsed*1.6)*0.05:0;
  garment.rotation.set(0,0,0);
  if(model){
   // legs (limp reduces injured-side swing/knee)
-  const legAmp=walking?0.60:pose==='fight'||pose==='combo'||pose==='fan'?0.38:pose==='air'?0.30:cast?0.10:0.03;
-  const lSwing=(walking?swing*legAmp:pose==='fight'||pose==='combo'||pose==='fan'?-legAmp:pose==='air'?-0.42:cast?-0.10:0)*(1-dm.legLLimp*0.72);
-  const rSwing=(walking?-swing*legAmp:pose==='fight'||pose==='combo'||pose==='fan'?legAmp:pose==='air'?0.30:cast?0.14:0)*(1-dm.legRLimp*0.72);
+  const legAmp=running?0.88:walking?0.60:pose==='dodge'?0.55:pose==='hit'?0.34:pose==='fight'||pose==='combo'||pose==='fan'?0.38:pose==='air'?0.30:cast?0.10:0.03;
+  const lSwing=(walking?swing*legAmp:pose==='dodge'?-0.55:pose==='hit'?-0.34*hitRecoil:pose==='fight'||pose==='combo'||pose==='fan'?-legAmp:pose==='air'?-0.42:cast?-0.10:0)*(1-dm.legLLimp*0.72);
+  const rSwing=(walking?-swing*legAmp:pose==='dodge'?0.62:pose==='hit'?0.42*hitRecoil:pose==='fight'||pose==='combo'||pose==='fan'?legAmp:pose==='air'?0.30:cast?0.14:0)*(1-dm.legRLimp*0.72);
   setBone('J_Bip_L_UpperLeg',lSwing,0,0.02);setBone('J_Bip_R_UpperLeg',rSwing,0,-0.02);
-  const kneeFlex=p=>Math.pow(Math.max(0,Math.cos(p-0.3)),1.4)*0.90; // swing-through only
+  const kneeFlex=p=>Math.pow(Math.max(0,Math.cos(p-0.3)),1.4)*(running?1.08:0.90); // swing-through only
   const clampKnee=v=>Math.max(0,Math.min(1.15,v)); // joint limit: never bends forward
-  const kneeL=clampKnee((walking?kneeFlex(ph):pose==='fight'||pose==='combo'||pose==='fan'?0.38:pose==='air'?0.85:cast?0.12:0.03)*(1-dm.legLLimp*0.8)+dm.legLLimp*0.12);
-  const kneeR=clampKnee((walking?kneeFlex(ph+Math.PI):pose==='fight'||pose==='combo'||pose==='fan'?0.52:pose==='air'?0.55:cast?0.2:0.03)*(1-dm.legRLimp*0.8)+dm.legRLimp*0.12);
+  const kneeL=clampKnee((walking?kneeFlex(ph):pose==='dodge'?0.72:pose==='hit'?0.30+0.35*hitRecoil:pose==='fight'||pose==='combo'||pose==='fan'?0.38:pose==='air'?0.85:cast?0.12:0.03)*(1-dm.legLLimp*0.8)+dm.legLLimp*0.12);
+  const kneeR=clampKnee((walking?kneeFlex(ph+Math.PI):pose==='dodge'?0.88:pose==='hit'?0.42+0.3*hitRecoil:pose==='fight'||pose==='combo'||pose==='fan'?0.52:pose==='air'?0.55:cast?0.2:0.03)*(1-dm.legRLimp*0.8)+dm.legRLimp*0.12);
   setBone('J_Bip_L_LowerLeg',-kneeL,0,0);setBone('J_Bip_R_LowerLeg',-kneeR,0,0); // -x = heel back
   const clampAnkle=v=>Math.max(-0.55,Math.min(0.55,v));
   setBone('J_Bip_L_Foot',clampAnkle(-lSwing*0.5+kneeL*0.45),0,0);setBone('J_Bip_R_Foot',clampAnkle(-rSwing*0.5+kneeR*0.45),0,0);
   // torso / head (age stoop + damage guard/dizzy)
   setBone('J_Bip_C_Hips',0.03+(walking?0.04:0),walking?0.07*swing:0,walking?0.045*swing:0);
-  setBone('J_Bip_C_Spine',derived.stoop*0.6+dm.guardLean+(walking?0.05:0)-cast*0.05,
+  setBone('J_Bip_C_Spine',derived.stoop*0.6+dm.guardLean+(running?0.20:walking?0.05:0)+(pose==='dodge'?0.26:0)-hitRecoil*0.30-cast*0.05,
    walking?-0.06*swing:0,dm.guardLean*0.6);
   setBone('J_Bip_C_Chest',derived.stoop*0.4+dm.guardLean*0.7-cast*0.07,
    (walking?-0.08*swing:0)-cast*0.14,0);
-  setBone('J_Bip_C_Head',derived.headTilt-cast*0.13+bowLean,
-   -faceYaw*0.55+Math.sin(elapsed*0.7)*0.07,dm.headTilt+Math.sin(elapsed*2.2)*0.05*dm.dizzy);
+  setBone('J_Bip_C_Head',derived.headTilt-cast*0.13+bowLean-hitRecoil*0.34
+   +(pose==='talk'?Math.sin(elapsed*3.1)*0.055:0),
+   -faceYaw*0.55+Math.sin(elapsed*0.7)*0.07+(pose==='talk'?Math.sin(elapsed*1.7)*0.14:0),
+   dm.headTilt+Math.sin(elapsed*2.2)*0.05*dm.dizzy+(pose==='dodge'?0.20:0)
+   +(pose==='talk'?Math.sin(elapsed*2.3)*0.06:0));
   // arms: base down (z=±1.22), poses, damage droop/sling overrides swing
   let lArm=[0,0,1.22],rArm=[0,0,-1.22],lFore=[-0.28,0,0.20],rFore=[-0.28,0,-0.20];
-  if(walking){lArm[0]=-0.52*swing;rArm[0]=0.42*swing;}
+  if(walking){const aa=running?0.85:0.52;lArm[0]=-aa*swing;rArm[0]=aa*0.85*swing;
+   if(running){lFore=[-1.15,0,0.25];rFore=[-1.15,0,-0.25];}}
+  else if(pose==='dodge'){lArm=[-0.85,0,0.85];rArm=[-0.65,0,-1.55];lFore=[-1.25,0,0.4];rFore=[-0.55,0,-0.3];}
+  else if(pose==='hit'){lArm=[-0.4-hitRecoil*0.8,0,1.22+hitRecoil*0.55];
+   rArm=[-0.4-hitRecoil*0.65,0,-1.22-hitRecoil*0.5];lFore=[-0.9,0,0.4];rFore=[-0.9,0,-0.4];}
+  else if(pose==='talk'){const g1=Math.sin(elapsed*3.4),g2=Math.sin(elapsed*3.4+2.4);
+   lArm=[-0.55+g1*0.28,0,0.92];rArm=[-0.55+g2*0.28,0,-0.92];
+   lFore=[-0.95+g2*0.35,0,0.35];rFore=[-0.95+g1*0.35,0,-0.35];}
   else if(cast){lArm=[-0.75,0,0.62];rArm=[-0.45,0,-2.72];lFore=[-0.8,0,0.3];rFore=[-0.35,0,-0.2];}
   else if(pose==='fight'){const slash=Math.sin(elapsed*3.2);
    lArm=[-0.95,0,0.72];rArm=[-1.25+slash*0.35,0,-0.55+slash*0.3];lFore=[-0.9,0,0.35];rFore=[-0.45,0,-0.15];}
@@ -2256,16 +2463,22 @@ function frame(dt,render=true){
    rFore=[rFore[0]*(1-d)-1.85*d,0,rFore[2]*(1-d)-0.55*d];}
   setBone('J_Bip_L_UpperArm',...lArm);setBone('J_Bip_R_UpperArm',...rArm);
   setBone('J_Bip_L_LowerArm',...lFore);setBone('J_Bip_R_LowerArm',...rFore);
-  hairJoints.forEach((h,i)=>{const cap=0.055; // capped sway: hair never swings into torso
-   h.rotation.x=Math.max(-cap,Math.min(cap,Math.sin(elapsed*2.2*derived.swaySpeed+i*0.7)*0.045+cast*0.03*Math.sin(elapsed*3.4+i)));
-   h.rotation.z=Math.max(-cap,Math.min(cap,Math.sin(elapsed*1.8+i*1.3)*0.04));});
+  const swayAmp=running?0.11:walking?0.075:pose==='dodge'?0.13:pose==='hit'?0.10:0.045;
+  hairJoints.forEach((h,i)=>{const cap=swayAmp+0.02;
+   h.rotation.x=Math.max(-cap,Math.min(cap,
+    Math.sin((walking?walkPhase:elapsed*2.2*derived.swaySpeed)+i*0.7)*swayAmp
+    +cast*0.03*Math.sin(elapsed*3.4+i)-hitRecoil*0.06));
+   h.rotation.z=Math.max(-cap,Math.min(cap,Math.sin(elapsed*1.8+i*1.3)*swayAmp*0.85
+    +(pose==='dodge'?0.07:0)));});
   // expressions (authored morphs) + blink
   const ex=EXPR[state.expr]||{};
   const blinkPh=elapsed%3.7,blink=blinkPh<0.16?Math.sin(blinkPh/0.16*Math.PI):0;
   for(const m of faceMeshes){const inf=m.morphTargetInfluences;
    for(let i=0;i<inf.length;i++)inf[i]=0;
    for(const k in ex)inf[+k]=ex[k];
-   inf[13]=Math.max(inf[13]||0,blink,dm.dizzy*0.35);}
+   inf[13]=Math.max(inf[13]||0,blink,dm.dizzy*0.35);
+   if(pose==='talk')inf[3]=Math.max(inf[3]||0,0.22+0.30*Math.abs(Math.sin(elapsed*7.3)));
+   if(pose==='hit'){inf[5]=Math.max(inf[5]||0,hitRecoil*0.85);inf[13]=Math.max(inf[13],hitRecoil*0.4);}}
   // bandages follow damage severity
   for(const p in bandages){const s=dm.bandageScale[p];
    bandages[p].visible=s>0.03;
@@ -2591,14 +2804,16 @@ function frame(dt,render=true){
  if(selectedParty>=0&&party[selectedParty]){partyRing.visible=true;
   partyRing.position.set(party[selectedParty].root.position.x,0.05,party[selectedParty].root.position.z);}
  else partyRing.visible=false;
+ cc0.tick(dt);reborn.tick(elapsed);waterWorld.group.visible=cc0.worldGroup.visible;waterWorld.tick(elapsed,dt,camera.position);if(window.__shotTick)window.__shotTick(dt);if(window.__npcTick)window.__npcTick(dt,elapsed);
  // LOD culling by viewer range (default full = no culling)
- if(viewDist<200){const cullGroups=[townGroup,forestGroup,natureGroup,castle];
+ if(viewDist<800){const cullGroups=[townGroup,forestGroup,natureGroup,castle];
   let visibleCount=0,culledCount=0;
   for(const g of cullGroups){if(!g.visible)continue;
    for(const child of g.children){const d=Math.hypot(child.position.x-x,child.position.z);
     const vis=d<=viewDist;child.visible=vis;vis?visibleCount++:culledCount++;}}
-  if((frameCount%45)===0)$('lodInfo').textContent='Viewer range '+viewDist+'m — '+
-   visibleCount+' entities visible, '+culledCount+' culled (LOD).';}
+  if((frameCount%45)===0){const r=cc0.applyViewRange(viewDist,x);
+   $('lodInfo').textContent='Viewer range '+viewDist+'m — '+
+   (visibleCount+r.visible)+' entities visible, '+(culledCount+r.culled)+' culled (LOD).';}}
  if($('chk_autoReact')&&$('chk_autoReact').checked&&(frameCount%360)===0&&frameCount>0)aiReact();
  // environment life
  braziers.forEach(b=>{const f=0.9+Math.sin(elapsed*11+b.seed)*0.14+Math.sin(elapsed*23+b.seed*2)*0.08;
@@ -2627,6 +2842,9 @@ function frame(dt,render=true){
  // camera shots (smooth, no shake, no constant zoom)
  const look=new THREE.Vector3(x,1.18*heroH,0);let camPos;
  if(state.camera==='close'){camPos=new THREE.Vector3(x+0.42,1.60*heroH,1.35);look.set(x,1.48*heroH,0);}
+ else if(state.camera==='world'){camPos=new THREE.Vector3(86,74,118);look.set(0,0,0);}
+ else if(state.camera==='zone'&&window.__zoneCam){const z=window.__zoneCam;
+  camPos=new THREE.Vector3(z.x+(z.dx??36),z.h??27,z.z+(z.dz??48));look.set(z.x,2.5,z.z);}
  else if(state.camera==='wide'){camPos=new THREE.Vector3(x*0.4,3.6,11.5);}
  else if(state.camera==='side'){camPos=new THREE.Vector3(x+0.3,1.55*heroH,6.0);}
  else if(state.camera==='low'){camPos=new THREE.Vector3(x+1.7,0.55,4.3);look.set(x,1.45*heroH,0);}
@@ -2641,7 +2859,10 @@ function frame(dt,render=true){
   if(summonWide)look.x+=0.55;}
  if(state.camera!=='orbit'&&state.camera!=='free'&&state.zoom!==1)
   camPos.sub(look).multiplyScalar(state.zoom).add(look);
- camera.position.lerp(camPos,1-Math.pow(0.0018,dt));camera.lookAt(look);
+ if(camera.position.distanceTo(camPos)>34)camera.position.copy(camPos);
+ else camera.position.lerp(camPos,1-Math.pow(0.0018,dt));
+ if(window.__shotCam){camera.position.copy(window.__shotCam.pos);look.copy(window.__shotCam.look);}
+ camera.lookAt(look);
  if(render)composer.render();
 }
 const clock=new THREE.Clock();
@@ -2649,7 +2870,7 @@ function animate(){requestAnimationFrame(animate);
  if(model)frame(Math.min(clock.getDelta(),0.05));}
 animate();
 window.ready=false;
-window.studio={state,damage,renderer,scene,camera,frame,integrated,
+window.studio={state,damage,renderer,scene,camera,frame,integrated,bones,root,moveStats:()=>window.__moveStats,
  charKey:CHAR_KEY,charLabel:CHAR_MODEL.label,isCC0,models:Object.keys(CHAR_MODELS),
  clearance:()=>({...lastClearance}),
  setPose:p=>{state.pose=p;$('poseSel').value=p;applyWeapon();},
@@ -2658,6 +2879,7 @@ window.studio={state,damage,renderer,scene,camera,frame,integrated,
  hit:(part,sev=0.8)=>{applyDamage(damage,part,sev);},
  summon:(kind)=>{if(kind)state.summon=kind;doSummon();},dismiss:dismissSummon,
  spawn:spawnParty,party:()=>party.map(m=>m.label),
+ cc0,cc0Library:CC0_LIBRARY,buildWorld:window.__buildWorld,reborn,castPresets:REBORN_CAST,zones:REBORN_ZONES,waterWorld,waterZones:WATER_ZONES,clothMats,clothColors,
  healAll:()=>{state.healing=true;}};
 </script>
 </body></html>
