@@ -26,19 +26,19 @@ export const PARAM_DEFAULTS = {height:1, muscle:1, shoulder:1, hip:1, face:1, ag
 const P = o => ({...PARAM_DEFAULTS, ...o});
 export const PRESETS = {
   // approved 2D sheet: 168cm, slim waist, flat belly, long legs, slender neck/shoulders
-  heroine:  P({label:'Donghua heroine', sex:'female', height:1.02, muscle:0.80, shoulder:0.84, hip:1.02, face:0.90, age:0.06, chest:1.05, waist:0.70, neck:0.76, legs:1.16, weight:0.84, armMuscle:0.92, legMuscle:1.02, torsoMuscle:0.85, neckMuscle:0.85, faceMuscle:0.92, hairTint:0xffffff}),
+  heroine:  P({label:'Donghua heroine', sex:'female', height:1.02, muscle:0.80, shoulder:0.84, hip:1.02, face:0.86, age:0.06, chest:1.05, waist:0.70, neck:0.76, legs:1.18, weight:0.84, armMuscle:0.92, legMuscle:1.02, torsoMuscle:0.85, neckMuscle:0.85, faceMuscle:0.92, hairTint:0x3a2a5c}),
   hero:     P({label:'Donghua hero',    sex:'male',   height:1.08, muscle:1.14, shoulder:1.24, hip:0.86, face:1.02, age:0.10, chest:1.14, waist:0.88, neck:1.02, legs:1.08, hairTint:0xd8d2e8}),
-  youngMage:P({label:'Young mage',      sex:'female', height:0.94, muscle:0.78, shoulder:0.84, hip:0.96, face:1.0, age:0.0,  chest:0.92, waist:0.84, neck:0.86, legs:1.04, hairTint:0xffffff}),
+  youngMage:P({label:'Young mage',      sex:'female', height:0.94, muscle:0.78, shoulder:0.84, hip:0.96, face:1.0, age:0.0,  chest:0.92, waist:0.84, neck:0.86, legs:1.04, hairTint:0x3a2a5c}),
   elderSage:P({label:'Elder sage',      sex:'male',   height:0.96, muscle:0.76, shoulder:0.94, hip:0.92, face:1.0,  age:1.0,  chest:0.9,  waist:0.94, neck:0.92, legs:0.98, hairTint:0xcfd4dc}),
   elderQueen:P({label:'Elder queen',    sex:'female', height:0.99, muscle:0.84, shoulder:0.92, hip:1.04, face:0.97, age:0.9,  chest:1.04, waist:0.86, neck:0.88, legs:1.04, hairTint:0xe8e2f2}),
   knight:   P({label:'Muscular knight', sex:'male',   height:1.10, muscle:1.50, shoulder:1.38, hip:0.94, face:1.06, age:0.22, chest:1.28, waist:0.96, neck:1.18, legs:1.04, hairTint:0xb8b0c8}),
   elf:      P({label:'Slender elf',     sex:'female', height:1.10, muscle:0.72, shoulder:0.82, hip:0.90, face:0.87, age:0.05, chest:0.94, waist:0.76, neck:0.80, legs:1.14, hairTint:0xf2e8ff}),
   dwarf:    P({label:'Dwarf smith',     sex:'male',   height:0.70, muscle:1.42, shoulder:1.30, hip:1.12, face:1.12, age:0.55, chest:1.22, waist:1.14, neck:1.22, legs:0.86, hairTint:0xd8c8b8}),
   giant:    P({label:'Giant boss',      sex:'male',   height:1.28, muscle:1.56, shoulder:1.42, hip:1.04, face:1.08, age:0.35, chest:1.30, waist:1.02, neck:1.24, legs:1.06, hairTint:0xa8a0b8}),
-  child:    P({label:'Young disciple',  sex:'female', height:0.76, muscle:0.70, shoulder:0.80, hip:0.86, face:1.10, age:0.0,  chest:0.78, waist:0.88, neck:0.84, legs:0.92, hairTint:0xffffff}),
+  child:    P({label:'Young disciple',  sex:'female', height:0.76, muscle:0.70, shoulder:0.80, hip:0.86, face:1.10, age:0.0,  chest:0.78, waist:0.88, neck:0.84, legs:0.92, hairTint:0x3a2a5c}),
 };
 export const SEX_BASE = {
-  female: {shoulder:0.84, hip:1.02, muscle:0.80, face:0.90, chest:1.05, waist:0.70, neck:0.76, legs:1.16, weight:0.84, armMuscle:0.92, legMuscle:1.02, torsoMuscle:0.85, neckMuscle:0.85, faceMuscle:0.92},
+  female: {shoulder:0.84, hip:1.02, muscle:0.80, face:0.86, chest:1.05, waist:0.70, neck:0.76, legs:1.18, weight:0.84, armMuscle:0.92, legMuscle:1.02, torsoMuscle:0.85, neckMuscle:0.85, faceMuscle:0.92},
   male:   {shoulder:1.24, hip:0.86, muscle:1.14, face:1.02, chest:1.14, waist:0.88, neck:1.02, legs:1.08, weight:1.0, armMuscle:1.15, legMuscle:1.1, torsoMuscle:1.12, neckMuscle:1.1, faceMuscle:1.05},
   androgynous: {shoulder:1.02, hip:0.97, muscle:1.0, face:1.0, chest:1.0, waist:0.86, neck:0.92, legs:1.06, weight:0.95, armMuscle:1, legMuscle:1, torsoMuscle:1, neckMuscle:1, faceMuscle:1},
 };
@@ -72,8 +72,8 @@ export function applyCharacterParams(bones, root, rawParams) {
   set('J_Bip_C_Chest', (0.85 + p.muscle * 0.15) * (0.9 + p.shoulder * 0.1) * torsoT, 1,
       (0.85 + p.muscle * 0.15) * torsoT);
   set('J_Bip_C_Hips', p.hip * Math.sqrt(p.weight), 1, (0.9 + p.hip * 0.1) * Math.sqrt(p.weight));
-  set('J_Bip_C_Head', p.face * (0.85 + 0.15 * p.faceMuscle), 1, 0.94 + p.face * 0.06);
-  set('J_Bip_C_Spine', p.waist * p.weight * torsoT, 1, p.waist * p.weight * torsoT * 0.88); // flat belly: shallower front-back
+  set('J_Bip_C_Head', p.face * (0.85 + 0.15 * p.faceMuscle), 0.90, 0.90 + p.face * 0.06); // small head: ~7.5 heads tall
+  set('J_Bip_C_Spine', p.waist * p.weight * torsoT, 0.97, p.waist * p.weight * torsoT * 0.88); // flat belly: shallower front-back
   set('J_Bip_C_Neck', p.neck * (0.7 + 0.3 * p.neckMuscle), 0.92 + p.neck * 0.14,
       p.neck * (0.7 + 0.3 * p.neckMuscle));
   return {
