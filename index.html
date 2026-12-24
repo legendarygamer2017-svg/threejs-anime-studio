@@ -390,6 +390,7 @@ import {bodyCapsules,collidePoint,minClearance} from './collision-library.js';
 import {createDamageState,applyDamage,healDamage,tickRecovery,damageModifiers,damageSummary} from './damage-system.js';
 import {SUMMONS,buildPortal} from './summon-library.js';
 import {BUILDINGS,BUILDING_TYPES,buildBuilding,disposeBuilding} from './buildings-library.js';
+import {createIntegratedHeroine} from './heroine-body.js';
 const $=id=>document.getElementById(id);
 const state={t:0,playing:true,speed:1,loop:true,camera:'follow',pose:'auto',expr:'smile',
  hair:'long',hairColor:0x3a2a5c,outfit:'black',weapon:'staff',scene:'dungeon',weather:'sparkle',
@@ -903,6 +904,9 @@ const blobShadow=new THREE.Mesh(new THREE.CircleGeometry(0.46,32),
  new THREE.MeshBasicMaterial({map:glowTex,color:0x0a1410,transparent:true,opacity:0.5,depthWrite:false}));
 blobShadow.rotation.x=-Math.PI/2;blobShadow.position.y=0.028;blobShadow.scale.set(1.25,0.85,1);
 scene.add(blobShadow);
+const integrated=createIntegratedHeroine(THREE,{clothTexture:coatTex('black')});
+root.add(integrated.group);
+const integratedActive=()=>state.sex==='female';
 let model=null,bones={},hairJoints=[],faceMeshes=[],hairMats=[],clothMats={},skinMats=[];
 const SKIN_TONES={porcelain:{color:0xfff4ec,sheen:0xffd9c8,rough:0.36,clear:0.28},
  fairAsian:{color:0xffe9d6,sheen:0xffcfae,rough:0.40,clear:0.22},
@@ -1682,7 +1686,7 @@ loader.load(CHAR_PARAM==='male'?'./assets/donghua-hero-male.vrm':'./assets/dongh
  buildAnatomyLayers();
  applyParams();applyOutfit();applyHair();applyWeapon();applySkin();applySkinTone();
  $('loading').style.display='none';
- status('Authored donghua character loaded. Drag to orbit.');
+ status(integratedActive()?'Integrated heroine loaded (one body, fitted cloth). Drag to orbit.':'Authored donghua character loaded. Drag to orbit.');
  frame(1/60);window.ready=true;
 },ev=>{if(ev.total){const pct=Math.round(ev.loaded/ev.total*100);
   $('loadBar').style.width=pct+'%';$('loadMsg').textContent=`Downloading character… ${pct}%`;}},
@@ -2101,7 +2105,7 @@ function frame(dt,render=true){
    Math.max(dm.legLLimp,dm.legRLimp)*Math.max(0,Math.sin(ph))*0.035):0;
  const bob=walking?limpBob:Math.sin(elapsed*1.8*derived.swaySpeed)*0.012-cast*0.02;
  const faceYaw=walking?0.85:pose==='air'?0.30:pose==='combo'||pose==='fan'?0.55:cast?0.08:pose==='fight'?0.42:0.06;
- root.position.set(x,bob+airLift+(derived.legLift||0)*state.params.height,0);root.rotation.y=faceYaw;
+ root.position.set(x,bob+airLift+(integratedActive()?0:(derived.legLift||0)*state.params.height),0);root.rotation.y=faceYaw;
  blobShadow.position.x=x;blobShadow.material.opacity=pose==='air'?0.26:0.5;
  blobShadow.scale.setScalar(pose==='air'?0.8:1);blobShadow.scale.y=0.85*(pose==='air'?0.8:1);
  garment.position.y=0;
@@ -2177,6 +2181,20 @@ function frame(dt,render=true){
  root.updateMatrixWorld(true);
  updateMedium(sceneName,pose);
  fitGarmentToBody(dt,walking,cast,pose);
+ if(integratedActive()){
+  integrated.group.visible=true;
+  integrated.update({pose,elapsed,walkPhase,params:state.params,anatomy:state.skin.anatomy});
+  integrated.setOutfitTexture(coatTex(state.outfit));
+  if(model)model.visible=false;
+  garment.visible=false;bodysuit.visible=false;cloakMesh.visible=false;
+  hairClumps.visible=false;hairAccGroup.visible=false;ornaments.visible=false;
+  skinGroup.visible=false;bunMesh.visible=false;
+  for(const sd of['L','R'])shoeGroups[sd].visible=false;
+  for(const k in ropes)ropes[k].group.visible=false;
+ }else{
+  integrated.group.visible=false;
+  if(model)model.visible=true;
+ }
  garment.updateMatrixWorld(true);
  // ---------- cloth / prop collision (capsule SDF, every pose) ----------
  const capScale=derived.capsuleScale;
@@ -2275,7 +2293,7 @@ function frame(dt,render=true){
  }
  // weapon follows right hand, orientation controlled (no bone-axis surprises)
  {
-  const hand=bones['J_Bip_R_Hand'],w=weapons[state.weapon];
+  const hand=integratedActive()?integrated.handR:bones['J_Bip_R_Hand'],w=weapons[state.weapon];
   if(hand&&w&&w.visible){hand.getWorldPosition(_v);
    const gripY={staff:0.12,spear:0.05,sword:0,wand:0,bow:0}[state.weapon]||0;
    w.position.set(_v.x,_v.y-gripY,_v.z);
@@ -2508,7 +2526,7 @@ function animate(){requestAnimationFrame(animate);
  if(model)frame(Math.min(clock.getDelta(),0.05));}
 animate();
 window.ready=false;
-window.studio={state,damage,renderer,scene,camera,frame,
+window.studio={state,damage,renderer,scene,camera,frame,integrated,
  clearance:()=>({...lastClearance}),
  setPose:p=>{state.pose=p;$('poseSel').value=p;applyWeapon();},
  setPreset:p=>{if(PRESETS[p]){state.preset=p;$('presetSel').value=p;
