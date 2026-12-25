@@ -8,6 +8,7 @@
 - `../qa-donghua-studio.mjs` — screenshots + pose/weapon/damage clearance QA
 - `AI-KNOWLEDGE.md` — START HERE for AI agents: rules, modules, APIs, licences, workflows
 - `AGENTS.md` — short agent instructions
+- `SOP-QUALITY-CHECKLIST.md` — mandatory quality/consistency QA gates, all workflows
 - `REBORN-SHOOTING-PLAN.md` — pilot plan, no recording until Steven approves
 - `cc0-library.js` — CC0_LIBRARY (600), createCC0, place(), open world
 - `detail-library.js` — createDetail, DETAIL_ZONES (A+B+C district/weather/broadcast/5G/live)

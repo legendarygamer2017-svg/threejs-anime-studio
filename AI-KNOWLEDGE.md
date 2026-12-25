@@ -1,7 +1,8 @@
 # AI Knowledge Pack — Three.js Anime Studio
 
-For any AI agent / Muse picking up this repo. Read this first, then only the
-module you need. Live site: https://legendarygamer2017-svg.github.io/threejs-anime-studio/
+For any AI agent / Muse picking up this repo. Read this first and
+`SOP-QUALITY-CHECKLIST.md` (mandatory quality/consistency gates for every
+workflow), then only the module you need. Live site: https://legendarygamer2017-svg.github.io/threejs-anime-studio/
 Repo: `legendarygamer2017-svg/threejs-anime-studio`, branch `main`, Pages = main/root.
 Owner Steven (Malaysia, MYT). Plain layman reporting. Looks first.
 

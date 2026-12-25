@@ -1,6 +1,10 @@
 # AGENTS.md — instructions for AI agents in this repo
 
-Read `AI-KNOWLEDGE.md` first. Then only the module you need (`INDEX.md`).
+Read `AI-KNOWLEDGE.md` and `SOP-QUALITY-CHECKLIST.md` first. The SOP gates
+(reasoning discipline, character/environment/lighting/camera, channel,
+GitHub/Pages, reporting, regression list, gate record) are mandatory:
+nothing is shown, pushed or published until its gate passes on evidence
+looked at directly. Then only the module you need (`INDEX.md`).
 
 - Owner Steven approves before any episode shooting/recording/publishing.
   Screenshot scenes for review first. Push each ready piece separately.

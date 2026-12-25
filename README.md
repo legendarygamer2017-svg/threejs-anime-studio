@@ -1,6 +1,6 @@
 # Three.js Anime Studio (GitHub Pages)
 
-AI agents: read `AI-KNOWLEDGE.md` first. Live: https://legendarygamer2017-svg.github.io/threejs-anime-studio/
+AI agents: read `AI-KNOWLEDGE.md` and `SOP-QUALITY-CHECKLIST.md` first. Live: https://legendarygamer2017-svg.github.io/threejs-anime-studio/
 World + detail district + environments + real OSM cities + navigation + Earth.
 No episode shooting/recording until Steven approves scenes.
 
