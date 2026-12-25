@@ -53,7 +53,7 @@ Owner Steven (Malaysia, MYT). Plain layman reporting. Looks first.
 | `collision-library.js` | `bodyCapsules, collidePoint` | cloth/prop collision, no punch-through |
 | `damage-system.js` | `createDamageState, applyDamage` | PG-13 damage/recovery |
 | `summon-library.js` | `SUMMONS, buildPortal` | shadow summons |
-| `bgm-library.js` | `BGM_TRACKS, createBGM` | original BGM loops + SFX in `assets/audio/`, duck under narration; external CC0 catalogue in `BGM-LIBRARY.md`/`audio-manifest.json` |
+| `bgm-library.js` | `BGM_TRACKS, createBGM` | 396 original BGM/SFX in `assets/audio/` (134 BGM + 262 SFX, category/tags/useCase in `audio-manifest.json`/`audio-catalogue.js`), searchAudio/byCategory, duck under narration; external CC0 catalogue in `BGM-LIBRARY.md` |
 | `camera-library.js` / `movement-library.js` | shot/movement presets | camera paths, poses |
 | `scene.js`, `scene-char.js`, `scene-env.js` | older scene code | backup/reference |
 
@@ -63,7 +63,7 @@ Owner Steven (Malaysia, MYT). Plain layman reporting. Looks first.
   file. AvatarSample A/B/C are NOT CC0 — do not add to CC0 list.
 - `assets/earth-*.jpg/png` — NASA Blue Marble, public domain.
 - `assets/kl-osm.json` — © OpenStreetMap contributors, ODbL. Credit required.
-- `assets/audio/*.ogg` — original synth BGM/SFX, commercial, no credit.
+- `assets/audio/*.ogg` — 396 original synth BGM/SFX, commercial, no credit.
   External audio: CC0 only for raw commit; Pixabay/YouTube Audio Library/
   CC BY packs are catalogue-only (standalone redistribution limits).
 - `assets/ref-*.jpg` — cropped reference textures (fan/coat/bodice).

@@ -20,5 +20,5 @@
 - `living-library.js` — createLiving (NPC life/bank/tax/stock/rail)
 - `extras-library.js` — createExtras (sky/topography/port/magic/audio)
 - `water-library.js` — createWaterWorld (river/lake/waterfall/sea)
-- `bgm-library.js` — BGM_TRACKS, createBGM (playBGM/stopBGM/duck/playSFX), `BGM-LIBRARY.md` + `audio-manifest.json` + `assets/audio/` original BGM/SFX
+- `bgm-library.js` — BGM_TRACKS (396), createBGM (playBGM/stopBGM/duck/playSFX), searchAudio/byCategory/pickAudio; `audio-catalogue.js` + `BGM-LIBRARY.md` + `audio-manifest.json` + `assets/audio/` original BGM/SFX, category/tags/useCase per track
 - `reborn-library.js` — REBORN_CAST/ZONES, createReborn

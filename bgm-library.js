@@ -1,24 +1,14 @@
 // Free BGM + SFX for shooting. Included tracks: original synth, commercial,
 // no credit (see BGM-LIBRARY.md + audio-manifest.json). External CC0 sources
 // are catalogue-only until a track is verified + added to the manifest.
-export const BGM_TRACKS=[
- {id:'epic-battle',kind:'bgm',file:'assets/audio/bgm-epic-battle-loop.ogg',loop:true,mood:'fight boss payoff'},
- {id:'emotional-piano',kind:'bgm',file:'assets/audio/bgm-emotional-piano-loop.ogg',loop:true,mood:'betrayal wake romance sad'},
- {id:'dungeon-ambient',kind:'bgm',file:'assets/audio/bgm-dungeon-ambient-loop.ogg',loop:true,mood:'dungeon cave night'},
- {id:'city-calm',kind:'bgm',file:'assets/audio/bgm-city-calm-loop.ogg',loop:true,mood:'city academy daily'},
- {id:'suspense',kind:'bgm',file:'assets/audio/bgm-suspense-loop.ogg',loop:true,mood:'cliffhanger danger'},
- {id:'victory-sting',kind:'bgm',file:'assets/audio/bgm-victory-sting.ogg',loop:false,mood:'win rank-up end-card'},
- {id:'whoosh',kind:'sfx',file:'assets/audio/sfx-whoosh.ogg',mood:'dodge transition'},
- {id:'sword-slash',kind:'sfx',file:'assets/audio/sfx-sword-slash.ogg',mood:'blade fan attack'},
- {id:'impact',kind:'sfx',file:'assets/audio/sfx-impact.ogg',mood:'hit landing'},
- {id:'punch',kind:'sfx',file:'assets/audio/sfx-punch.ogg',mood:'close hit'},
- {id:'explosion',kind:'sfx',file:'assets/audio/sfx-explosion.ogg',mood:'spell blast boss'},
- {id:'thunder',kind:'sfx',file:'assets/audio/sfx-thunder.ogg',mood:'storm power'},
- {id:'magic-sparkle',kind:'sfx',file:'assets/audio/sfx-magic-sparkle.ogg',mood:'system summon heal'},
- {id:'portal',kind:'sfx',file:'assets/audio/sfx-portal.ogg',mood:'gate teleport'},
- {id:'system-ding',kind:'sfx',file:'assets/audio/sfx-system-ding.ogg',mood:'SYSTEM quest'},
- {id:'ui-click',kind:'sfx',file:'assets/audio/sfx-ui-click.ogg',mood:'ui menu'},
-];
+import {AUDIO_CATALOGUE,AUDIO_CATEGORIES} from './audio-catalogue.js';
+export {AUDIO_CATALOGUE,AUDIO_CATEGORIES};
+export const BGM_TRACKS=AUDIO_CATALOGUE;
+// Search by category, mood, tag or use-case, e.g. searchAudio('boss'), searchAudio('footstep'), byCategory('battle')
+export function searchAudio(q=''){q=String(q).toLowerCase();return AUDIO_CATALOGUE.filter(t=>JSON.stringify(t).toLowerCase().includes(q));}
+export function byCategory(cat){return AUDIO_CATALOGUE.filter(t=>t.category===cat);}
+export function byKind(kind){return AUDIO_CATALOGUE.filter(t=>t.kind===kind);}
+export function pickAudio(q){const r=searchAudio(q);return r.length?r[Math.floor(Math.random()*r.length)]:null;}
 export function createBGM(base=''){
  let ctx=null,master=null,bgmGain=null,sfxGain=null,current=null,currentId=null;
  function ensure(){
@@ -61,6 +51,6 @@ export function createBGM(base=''){
   const g=ctx.createGain(); g.gain.value=volume; src.connect(g); g.connect(sfxGain); src.start();
   return id;
  }
- return {tracks:BGM_TRACKS,playBGM,stopBGM,duck,playSFX,
+ return {tracks:BGM_TRACKS,categories:AUDIO_CATEGORIES,searchAudio,byCategory,byKind,pickAudio,playBGM,stopBGM,duck,playSFX,
   get current(){return currentId},get ctx(){return ctx},get destination(){return master}};
 }
