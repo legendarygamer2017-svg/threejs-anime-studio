@@ -94,3 +94,21 @@
 - Rapier physics Apache-2.0 via CDN, mini-physics fallback offline.
 - USGS earthquake feed: US public domain.
 - Soundscape/vegetation/animals/festival/quests: own procedural code. Transit + KL weather simulated (live GTFS/Open-Meteo licence limits).
+
+## Detail / environments / cities / navigation (2026-12-25)
+- A procedural detail district + B CC0 imports (Kenney CC0 crowd/props/vehicles)
+  + weather/broadcast TV-radio/5G-internet own simulation (`detail-library.js`).
+- C live data, NO token/account: OSM Overpass tags (© OpenStreetMap contributors,
+  ODbL), GDELT headlines (citation), MET Norway weather (CC BY 4.0, credit
+  "Data from MET Norway"), USGS (public domain). Timeout + labelled fallback.
+- Environments (`env-library.js`): procedural species rainforest/jungle + CC0
+  hero trees, understory instancing, light shafts/fog/stream/wildlife/synth
+  sound; desert/snow/mountain/river/lake/beach/sea; sea pressure/temperature/
+  wind/depth → waves/currents/density/buoyancy/ice/evaporation/storm/colour;
+  moon/sun tides; lighthouse rotating beams; fish school/shark/whale/dolphin/
+  turtle/coral/jellyfish. Own code + Kenney CC0.
+- Real cities (`city-library.js`): 12 cities streamed from OSM Overpass
+  (buildings/roads/rail/water/POI/heights/roofs/colours/signs/lamps/traffic),
+  one at a time, previous disposed, fallback skyline labelled. ODbL credit.
+- Navigation (`nav-library.js`): minimap, teleport, WASD fly/walk, bookmarks.
+- AI knowledge pack: `AI-KNOWLEDGE.md`, `AGENTS.md`, `REBORN-SHOOTING-PLAN.md`.

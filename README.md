@@ -1,43 +1,56 @@
-# Anime Effects Pilot — Three.js 3D Rig & Scene Library
+# Three.js Anime Studio (GitHub Pages)
 
-Reusable programmatic 3D animation toolkit for original anime-style episodes.
-No copyrighted characters/assets; all geometry and textures are generated in code.
+AI agents: read `AI-KNOWLEDGE.md` first. Live: https://legendarygamer2017-svg.github.io/threejs-anime-studio/
+World + detail district + environments + real OSM cities + navigation + Earth.
+No episode shooting/recording until Steven approves scenes.
 
-## Structure
-- `scene.js` — 30s prototype episode (walk -> cast -> sunset walk), gait IK, cloth/braid physics, post-processing
-- `rig-library.js` — anthropometric bone ratios, pose library (idle/walk/run/cast/fight/kneel/sit/wave/bow/point), facial expressions + auto-blink
-- `character-library.js` — parametric hairstyles, eyes, muscle, skin tones, clothing, weapons, shoes, accessories, character presets
-- `scene-library.js` — modular forest/village/castle/house/props (lantern, barrel, crate, fence, signpost, bridge)
-- `render.mjs` — headless Chromium frame renderer (playwright-core + swiftshader)
-- `index.html` — import map entry
+Authored donghua character in Three.js with full controllers. Upload these files
+to the repo root (Pages = main / root), keeping the `assets/` folder:
 
-## Skeleton convention
-Character faces +X, up +Y, left +Z. Limb joints point -Y at rest.
-rotation.z positive = limb forward; knee/elbow flexion negative (correct joint direction).
-Bone lengths are anthropometric fractions of height H (see BONE_RATIOS).
-Gait: stance foot planted with zero slip (step length = speed x stance time),
-swing foot parabolic lift, 2-bone IK hip-knee-ankle, COM bob, pelvis/torso counter-rotation.
+- `index.html` — studio page (controllers, timeline, record, save/open)
+- `character-generator.js` — parametric presets/sliders library
+- `collision-library.js` — capsule SDF cloth/prop collision library
+- `damage-system.js` — PG-13 component damage + recovery library
+- `assets/donghua-hero.vrm` — authored character (8.1 MB)
 
-## Render
-```
-npm install
-node render.mjs            # full 30s, 24fps, frames/
-node render.mjs 0-2        # seconds range
-node render.mjs 2,15,25    # single times
-ffmpeg -framerate 24 -i frames/f%04d.jpg -c:v libx264 -pix_fmt yuv420p -crf 19 prototype.mp4
-```
+## Character
+- Base: VRoid Project AvatarSample_B VRM. Embedded license: everyone /
+  commercial / redistribution / modification allowed, credit unnecessary.
+- Repainted for the donghua reference look (`../bake-donghua-vrm.py`):
+  glossy black-violet hair, black embroidered outfit, porcelain skin,
+  vivid iris/lash/brow/mouth, thumbnail stripped, 15 MB -> 8.1 MB.
+- Unlit VRM materials converted to lit physical materials: sheen hair/cloth,
+  clearcoat skin, PMREM image-based lighting, teal fog + amber rim + violet
+  magic light, ACES grade, bloom, vignette. No true ray tracing in WebGL.
+- Overlay garments: embroidered bodice + long coat skirt, mandarin collar,
+  gold frog buttons, sash, verlet cloak, earrings, hair ornament.
+- Weapons: crystal staff, sword, spear, bow, wand, floating blades.
 
-## Quality notes / limits
-Detailed stylized 3D: subdivided smooth geometry, procedural canvas PBR textures
-(grass/bark/leaf/path/cloth), instanced grass, sky shader + clouds, fog, shadows,
-MSAA + bloom + vignette/grade post-processing. True photoreal/anime-film quality
-needs sculpted meshes, painted textures and a GPU renderer (Blender/Unreal);
-this library is the scalable programmatic base those assets can plug into.
-- `asset-library.js` — trees/flowers/glass/rock/soil/sand, brick/stone walls, houses/castle,
-  bird/bear/cow/cat/dog/dragon/goblin/monster, sword/axe/spear/shield (parametric)
-- `world-library.js` — wizard/knight/dwarf/swordsman/elf/wolfman/priest, car/cart/boat,
-  pond/sea/river/beach/underground/sky/ground, coconut/sakura/oak/bamboo/willow/dead trees,
-  18 professions with outfits+tools (farmer..guard), tool builders
-- `effects-library.js` — wind field, rain, puddle ripples, explosion (flash/shockwave/debris
-  gravity+ground collision), heat/melt glow, material-interaction table
-  (rain+ground, fire+wood, heat+ice, blade+cloth tearing, water+fire steam...)
+## Controllers
+Camera shots + free orbit, pose/movement, expression (authored morphs + blink),
+hairstyle add-ons (braid/ponytail/twin tails/bun, verlet + collision), hair
+colour, outfit, weapon, scene (teal dungeon default, village, forest, castle,
+beach, sunset, night), weather, 30s timeline scrub, record WebM, PNG frame,
+save/open project JSON.
+
+## Parametric generator
+Presets: heroine, hero, young mage, elder sage/queen, muscular knight, slender
+elf, dwarf smith, giant boss, young disciple. Sex/build select + sliders:
+height, muscle, shoulders, hips, face width, chest, age (stoop + grey hair).
+Proportions only — the authored face/hair mesh itself does not change.
+
+## Collision (no punch-through)
+Body capsules (SDF) from live bones every frame. Cloak particles, every
+overskirt vertex and hair-rope beads are pushed outside capsules; weapon
+geometry is sampled and pushed out until it clears the body; floating blades
+keep clearance from body and scene obstacles. QA sweep covers all poses,
+weapons and damaged states (`../qa-donghua-studio.mjs`).
+
+## Damage & recovery (PG-13, no gore)
+Per-part severity (arms, legs, torso, head): sling droop, limp, guard lean,
+dizzy stars, bandages, slower walk. Heal part / heal all with sparkle recovery.
+Injured limbs get fatter collision capsules (bandage bulk).
+
+## Anti-flicker
+MSAA composer, anisotropy + mipmaps, alphaToCoverage cards, polygon offsets,
+texel-snapped shadow camera, soft round particles, smooth pose blending.

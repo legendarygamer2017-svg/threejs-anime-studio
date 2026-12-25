@@ -70,6 +70,10 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
  #speedSel,#loopWrap,#restartBtn{display:none}
  #hud b{font-size:16px}#segLabel{display:none}#timeLabel{min-width:70px}
 }
+#minimap{position:fixed;left:12px;bottom:92px;width:168px;height:150px;z-index:30;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.35);touch-action:manipulation}
+#navHint{position:fixed;left:12px;bottom:66px;z-index:30;background:rgba(10,26,38,.82);color:#dff4ff;padding:5px 10px;border-radius:999px;font-size:12px}
+@media(max-width:640px){#minimap{width:112px;height:100px;bottom:118px;left:8px}#navHint{display:none}
+ #panel{max-height:58dvh}button,select,input{min-height:42px}}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Noto+Sans+SC:wght@500;700&display=swap" rel="stylesheet">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
@@ -81,6 +85,7 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
 <div id="hud"><b>Three.js Anime Studio</b><span>Donghua hero · drag to orbit · scroll to zoom</span></div>
 <button id="showBtn">☰ Controls</button>
 
+<canvas id="minimap" width="336" height="300" title="Minimap — tap a zone dot to teleport"></canvas><div id="navHint">WASD move · Q/E down/up · drag look · wheel zoom</div>
 <div id="panel">
  <div id="panelHeader">
   <h2><span id="panelTitle">🎛 Controllers</span>
@@ -108,6 +113,19 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
   <option value="world">🌍 Open world aerial</option>
   <option value="earth">🌐 Full Earth</option>
  </select>
+ <h3>🧭 Navigation — map, teleport, fly/walk</h3>
+ <div class="grid"><div><label>Teleport zone</label><select id="navZoneSel"></select></div>
+ <div><label>Move mode</label><select id="navModeSel"><option value="fly">🕊 Fly (WASD+Q/E)</option>
+ <option value="walk">🚶 Walk (WASD)</option><option value="orbit">🔄 Orbit hero</option></select></div></div>
+ <div class="row"><button id="navGoBtn">🧭 Teleport</button><button id="navFreeBtn">🎥 Free look</button></div>
+ <div class="row" style="margin-top:6px"><button id="navZoomInBtn">＋ Zoom in</button>
+ <button id="navZoomOutBtn">－ Zoom out</button></div>
+ <div class="sliderRow"><span>Speed</span><input type="range" id="sl_navSpeed" min="2" max="60" step="1" value="14"><output id="out_navSpeed">14</output></div>
+ <div class="grid"><div><label>Bookmark name</label><input type="text" id="bookmarkName" placeholder="My view"></div>
+ <div><label>Bookmarks</label><select id="bookmarkSel"></select></div></div>
+ <div class="row"><button id="bookmarkAddBtn">🔖 Save bookmark</button>
+ <button id="bookmarkGoBtn">Go bookmark</button></div>
+ <p class="hint" id="navInfo">Minimap bottom-left (tap dot = teleport). WASD move, Q/E down/up, drag to look, wheel zoom. Bookmarks saved on this device.</p>
  <h3>Character generator</h3>
  <label>Character</label>
  <select id="charSel">
@@ -329,8 +347,10 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
  <div class="grid"><div><label>Category</label><select id="cc0CatSel"></select></div>
  <div><label>Search</label><input type="text" id="cc0Search" placeholder="cat, castle, car…"></div></div>
  <label>Model (CC0 — Kenney)</label><select id="cc0ModelSel"></select>
- <div class="row"><button id="cc0AddBtn">＋ Add to scene</button>
- <button id="cc0ClearBtn">Clear added</button></div>
+ <div class="row"><button id="cc0PreviewBtn">👁 Preview</button>
+ <button id="cc0AddBtn">＋ Spawn in scene</button></div>
+ <div class="row" style="margin-top:6px"><button id="cc0ClearBtn">Clear added / preview</button></div>
+ <p class="hint" id="cc0PreviewInfo">Search + category filters all 600 curated CC0 assets. Preview shows it in front of camera; Spawn keeps it.</p>
  <div class="row" style="margin-top:6px"><button id="cc0FullBtn">📚 Full catalogue (4,764)</button></div>
  <div class="row" style="margin-top:6px"><button id="worldBtn">🌍 Build huge open world</button>
  <button id="worldClearBtn">Hide world</button></div>
@@ -425,6 +445,38 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
  <div class="row"><button id="livelyCratesBtn">📦 Rapier crates</button>
  <button id="livelyFireBtn">🎆 Fireworks</button></div>
  <p class="hint" id="livelyInfo">Real KL buildings/roads © OpenStreetMap contributors (ODbL), terrain, grass/trees sway+bend, birds/butterflies/pets, MRT/LRT/bus moving (simulated — live GTFS licence per-feed), festival, NPC quest, USGS earthquake ticker. No shooting yet.</p>
+ <h3>🏙 Detail district — A+B+C, weather, broadcast, 5G</h3>
+ <div class="row"><button id="detailBtn">🏙 Build detail district</button>
+ <button id="detailLiveBtn">🌐 Live data (no token)</button></div>
+ <div class="grid"><div><label>Weather (own sim / MET live)</label><select id="detailWeatherSel">
+  <option value="clear">☀ Clear</option><option value="cloudy">☁ Cloudy</option>
+  <option value="rain">🌧 Rain + puddles</option><option value="storm">⛈ Storm</option></select></div>
+ <div><label>Detail view</label><select id="detailZoneSel">
+  <option value="district">Detail district</option><option value="broadcast">📺 TV studio</option>
+  <option value="fiveg">📶 5G + data centre</option></select></div></div>
+ <div class="row"><button id="detailBoltBtn">⚡ Lightning</button>
+ <button id="detailOutageBtn" aria-pressed="false">📶 5G outage test</button></div>
+ <p class="hint" id="detailInfo">A procedural facades/signs/vehicles/NPCs + B CC0 crowd/props/vehicles + C live OSM/GDELT/MET Norway/USGS, credited, simulated fallback, no token/account. Fictional TV/radio + own 5G/internet sim. No shooting yet.</p>
+ <h3>🌲 Environments — forest, desert, snow, beach, sea</h3>
+ <div class="row"><button id="envBtn">🌲 Build environments</button>
+ <button id="envSoundBtn">🔊 Nature sound</button></div>
+ <div class="grid"><div><label>Biome / view</label><select id="envZoneSel">
+  <option value="forest">🌲 Rainforest</option><option value="jungle">🌴 Jungle</option>
+  <option value="desert">🏜 Desert</option><option value="snow">❄ Snow</option>
+  <option value="mountain">⛰ Mountain river lake</option>
+  <option value="beach">🏖 Beach + lighthouse</option>
+  <option value="sea">🌊 Sea creatures + tides</option></select></div>
+ <div><label>Time of day</label><input type="range" id="sl_envHour" min="0" max="24" step="0.25" value="10.5"></div></div>
+ <div class="sliderRow"><span>Pressure hPa</span><input type="range" id="sl_seaPressure" min="960" max="1040" step="1" value="1013"><output id="out_seaPressure">1013</output></div>
+ <div class="sliderRow"><span>Sea temp °C</span><input type="range" id="sl_seaTemp" min="-4" max="34" step="0.5" value="28"><output id="out_seaTemp">28</output></div>
+ <div class="sliderRow"><span>Wind km/h</span><input type="range" id="sl_seaWind" min="0" max="110" step="1" value="14"><output id="out_seaWind">14</output></div>
+ <div class="sliderRow"><span>Tide hour</span><input type="range" id="sl_tideHour" min="0" max="24" step="0.25" value="6"><output id="out_tideHour">6</output></div>
+ <div class="sliderRow"><span>Moon phase</span><input type="range" id="sl_moonPhase" min="0" max="1" step="0.05" value="0.5"><output id="out_moonPhase">0.5</output></div>
+ <p class="hint" id="envInfo">Procedural species forest/jungle + CC0 hero trees, understory/impostor LOD, light shafts/fog/stream/wildlife. Sea reacts to pressure/temperature/wind: waves, currents, density, buoyancy, ice, evaporation, storm, depth colour, moon/sun tides. Lighthouse rotating beams, fish/shark/whale/dolphin/turtle/coral/jellyfish.</p>
+ <h3>🏙 Real cities — OSM streamed</h3>
+ <div class="grid"><div><label>City</label><select id="citySel"></select></div>
+ <div><label>&nbsp;</label><button id="cityBtn">🏙 Stream real city</button></div></div>
+ <p class="hint" id="cityInfo">Real buildings/roads/rail/water/POI/heights/roofs/facades/signs/lamps/traffic from OpenStreetMap, one city at a time, previous disposed. © OpenStreetMap contributors (ODbL), no token.</p>
  <h3>Buildings — parametric</h3>
  <label>Building type</label><select id="buildingSel"></select>
  <div class="sliderRow"><span>Floors</span><input type="range" id="sl_bFloors" min="1" max="10" step="1" value="5"><output id="out_bFloors">5</output></div>
@@ -521,6 +573,10 @@ import {createExtras,EXTRAS_ZONES} from './extras-library.js';
 import {createLiving,LIVING_ZONES} from './living-library.js';
 import {createEarth,EARTH_CITIES,EARTH_LEVELS} from './earth-library.js';
 import {createLively,LIVELY_ZONES} from './lively-library.js';
+import {createDetail,DETAIL_ZONES} from './detail-library.js';
+import {createNav,NAV_ZONES} from './nav-library.js';
+import {createEnv,ENV_ZONES} from './env-library.js';
+import {createCity,CITY_LIST,CITY_ZONE} from './city-library.js';
 const $=id=>document.getElementById(id);
 const state={t:0,playing:true,speed:1,loop:true,camera:'follow',pose:'auto',expr:'smile',
  hair:'long',hairColor:0x3a2a5c,outfit:'black',weapon:'fan',scene:'dungeon',weather:'sparkle',
@@ -957,6 +1013,10 @@ const extras=createExtras(THREE,{scene,sun,hemi,cc0,onStatus:msg=>status(msg)});
 const living=createLiving(THREE,{scene,extras,onStatus:msg=>status(msg)});window.__living=living;
 const earth=createEarth(THREE,{onStatus:msg=>status(msg)});scene.add(earth.group);window.__earth=earth;
 const lively=createLively(THREE,{scene,onStatus:msg=>status(msg)});window.__lively=lively;
+const detail=createDetail(THREE,{scene,cc0,cc0Library:CC0_LIBRARY,onStatus:msg=>status(msg)});window.__detail=detail;
+const nav=createNav(THREE,{camera,onStatus:msg=>status(msg)});window.__nav=nav;
+const env=createEnv(THREE,{scene,cc0,cc0Library:CC0_LIBRARY,onStatus:msg=>status(msg)});window.__env=env;
+const cityLib=createCity(THREE,{scene,onStatus:msg=>status(msg)});window.__city=cityLib;
 let currentBuilding=null,buildingMode='exterior';
 function rebuildBuilding(){const type=$('buildingSel').value||'office';
  const col=$('bColorSel').value;
@@ -2182,7 +2242,21 @@ addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))retu
   if(!e){status('Pick a CC0 model first.');return;}
   status('Loading '+e.label+' (CC0)…');
   try{await cc0.add(e,0);}catch(err){status('⚠ Could not load '+e.label+' — mirror offline? Pick another model.');}});
- $('cc0ClearBtn').addEventListener('click',()=>cc0.clearAdded());
+ let previewObj=null;
+ const clearPreview=()=>{if(previewObj){cc0.addedGroup.remove(previewObj);previewObj=null;}};
+ window.__cc0Preview=async()=>{const e=modelSel.selectedOptions[0]&&modelSel.selectedOptions[0]._entry;
+  if(!e)return null;clearPreview();status('👁 Preview loading '+e.label+' (CC0)…');
+  try{const fwd=new THREE.Vector3();camera.getWorldDirection(fwd);
+   const px=camera.position.x+fwd.x*9,pz=camera.position.z+fwd.z*9;
+   previewObj=await cc0.place(e,cc0.addedGroup,px,pz,Math.atan2(fwd.x,fwd.z),1,true);
+   $('cc0PreviewInfo').textContent='👁 Preview: '+e.label+' · '+e.pack+' · '+(e.cat||'')+' · CC0 — Spawn keeps it, Clear removes.';
+   status('👁 Previewing '+e.label);return e;}
+  catch(err){status('⚠ Preview failed — mirror offline?');return null;}};
+ $('cc0PreviewBtn').addEventListener('click',()=>window.__cc0Preview());
+ modelSel.addEventListener('change',()=>{const e=modelSel.selectedOptions[0]&&modelSel.selectedOptions[0]._entry;
+  if(e)$('cc0PreviewInfo').textContent='Selected: '+e.label+' · '+e.pack+' · '+(e.cat||'')+' · CC0. Tap Preview or Spawn.';});
+ $('cc0ClearBtn').addEventListener('click',()=>{clearPreview();cc0.clearAdded();
+  $('cc0PreviewInfo').textContent='Added / preview cleared.';});
  $('cc0FullBtn').addEventListener('click',async()=>{
   status('📚 Loading full CC0 catalogue (50 packs, 4,764 models)…');
   try{const r=await fetch(CC0_CATALOG_URL);const data=await r.json();
@@ -2435,11 +2509,135 @@ addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))retu
    status('📦 '+lively.dropCrates(14)+' dropped — Rapier physics');});
   $('livelyFireBtn').addEventListener('click',async()=>{await window.__buildLively();
    lively.launchFirework();status('🎆 Festival fireworks');});}
+
+ // detail district + navigation controls
+ {const goDetail=async()=>{const st=await detail.build();
+   const z=DETAIL_ZONES[$('detailZoneSel').value];nav.setView(z.pos,z.look);
+   $('detailInfo').textContent='🏙 Detail: '+st.npcs+' NPCs · '+st.vehicles+' vehicles · '+
+    st.cc0Placed+' CC0 imports ('+st.cc0Failed+' failed) · weather '+st.weather.kind+
+    ' '+st.weather.temp+'°C ('+st.weather.source+') · 5G '+st.speedMbps+'Mbps · LOD '+st.lodTier+
+    ' · '+st.credits;return st;};
+  window.__buildDetail=goDetail;
+  $('detailBtn').addEventListener('click',()=>goDetail());
+  $('detailZoneSel').addEventListener('change',()=>goDetail());
+  $('detailWeatherSel').addEventListener('change',async e=>{await goDetail();
+   const w=detail.setWeather(e.target.value);
+   status('🌦 Detail weather (simulated): '+w.kind+' '+w.temp+'°C wind '+w.wind+'km/h');});
+  $('detailBoltBtn').addEventListener('click',async()=>{await goDetail();
+   detail.setWeather('storm');$('detailWeatherSel').value='storm';detail.lightning();
+   status('⛈ Lightning + storm rain/puddles/wet road');});
+  let outage=false;
+  $('detailOutageBtn').addEventListener('click',async()=>{await goDetail();
+   outage=!outage;$('detailOutageBtn').setAttribute('aria-pressed',outage);
+   status('📶 '+detail.setOutage(outage));});
+  $('detailLiveBtn').addEventListener('click',async()=>{await goDetail();
+   status('🌐 Fetching live data — no token/account…');
+   const r=await detail.fetchLive();
+   $('detailInfo').textContent='🌐 MET: '+r.met+' · GDELT: '+r.gdelt+' · OSM: '+r.osm+
+    ' · USGS: '+r.usgs+' · Headline: '+(r.headlines[0]||'—');});
+  // navigation
+  const zoneSel=$('navZoneSel');
+  for(const [k,z] of Object.entries(NAV_ZONES)){const o=document.createElement('option');
+   o.value=k;o.textContent=z.label;zoneSel.appendChild(o);}
+  zoneSel.value='detail';
+  const refreshBookmarks=()=>{const sel=$('bookmarkSel');sel.innerHTML='';
+   nav.bookmarks.forEach((b,i)=>{const o=document.createElement('option');
+    o.value=i;o.textContent=b.name;sel.appendChild(o);});
+   if(!nav.bookmarks.length){const o=document.createElement('option');
+    o.textContent='No bookmarks yet';sel.appendChild(o);}};
+  refreshBookmarks();
+  window.__teleport=async key=>{if(['detail','broadcast','fiveg'].includes(key))await detail.build();
+   if(['forest','jungle','desert','snow','mountain','beach','sea'].includes(key)){await env.build();env.setBiome(key);}
+   if(key==='realcity')await cityLib.build($('citySel').value||'kl');
+   if(key==='lively'||key==='klcc')await lively.build();
+   const z=nav.teleport(key);zoneSel.value=key;return z;};
+  $('navGoBtn').addEventListener('click',()=>window.__teleport(zoneSel.value));
+  zoneSel.addEventListener('change',()=>window.__teleport(zoneSel.value));
+  $('navModeSel').addEventListener('change',e=>{nav.cam.mode=e.target.value;
+   if(e.target.value==='orbit'){nav.cam.active=false;state.camera='orbit';$('cameraSel').value='orbit';
+    status('🔄 Orbit hero — drag to look');}
+   else{nav.cam.active=true;status('🧭 '+e.target.value+' — WASD move, Q/E down/up, drag look');}});
+  $('navFreeBtn').addEventListener('click',()=>{nav.cam.active=true;
+   nav.setView(camera.position.toArray(),
+    camera.position.clone().add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(12)).toArray());
+   status('🎥 Free look — WASD + drag');});
+  $('navZoomInBtn').addEventListener('click',()=>{nav.cam.active=true;nav.zoom(1);});
+  $('navZoomOutBtn').addEventListener('click',()=>{nav.cam.active=true;nav.zoom(-1);});
+  $('sl_navSpeed').addEventListener('input',e=>{nav.cam.speed=parseFloat(e.target.value);
+   $('out_navSpeed').textContent=e.target.value;});
+  $('bookmarkAddBtn').addEventListener('click',()=>{nav.cam.active=true;
+   const b=nav.addBookmark($('bookmarkName').value.trim());refreshBookmarks();
+   $('bookmarkSel').value=nav.bookmarks.length-1;status('🔖 Saved bookmark: '+b.name);});
+  $('bookmarkGoBtn').addEventListener('click',()=>nav.goBookmark(parseInt($('bookmarkSel').value)));
+  addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))return;
+   const k=e.key.toLowerCase();
+   if(['w','a','s','d','q','e',' '].includes(k)){nav.cam.active=true;nav.keys.add(k);
+    if(k===' ')e.preventDefault();}});
+  addEventListener('keyup',e=>nav.keys.delete(e.key.toLowerCase()));
+  // drag look when nav active (canvas only)
+  let dragging=false,lx=0,ly=0;
+  renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lx=e.clientX;ly=e.clientY;});
+  addEventListener('pointermove',e=>{if(!dragging||!nav.cam.active)return;
+   nav.turn(e.clientX-lx,e.clientY-ly);lx=e.clientX;ly=e.clientY;});
+  addEventListener('pointerup',()=>dragging=false);
+  renderer.domElement.addEventListener('wheel',e=>{if(nav.cam.active){
+   nav.zoom(e.deltaY<0?1:-1);}},{passive:true});
+  const mm=$('minimap');window.__drawMinimap=()=>nav.drawMinimap(mm);
+  window.__drawMinimap();
+  mm.addEventListener('click',e=>{const r=mm.getBoundingClientRect();
+   const x=((e.clientX-r.left)/r.width)*300-150,z=((e.clientY-r.top)/r.height)*270-90;
+   let best=null,bd=1e9;
+   for(const [k,zz] of Object.entries(NAV_ZONES)){
+    const d=Math.hypot(zz.look[0]-x,zz.look[2]-z);if(d<bd){bd=d;best=k;}}
+   if(best)window.__teleport(best);});}
+
+
+ // environments + real cities controls
+ {const goEnv=async()=>{const st=await env.build();
+   const key=$('envZoneSel').value;env.setBiome(key);
+   const z=ENV_ZONES[key];nav.setView(z.pos,z.look);
+   $('envInfo').textContent='🌲 '+key+' · CC0 hero trees '+st.cc0Placed+
+    ' · creatures '+st.creatures+' · sea waves '+st.sea.waveHeight+'m current '+
+    st.sea.current+' density '+st.sea.density+' tide '+st.sea.tide+'m · LOD '+st.lodTier;
+   return st;};
+  window.__buildEnv=goEnv;
+  $('envBtn').addEventListener('click',()=>goEnv());
+  $('envZoneSel').addEventListener('change',()=>goEnv());
+  $('sl_envHour').addEventListener('input',async e=>{await env.build();
+   env.setTime(parseFloat(e.target.value));});
+  let envSound=false;
+  $('envSoundBtn').addEventListener('click',async()=>{await goEnv();
+   envSound=!envSound;status('🔊 '+env.soundscape(envSound,
+    $('envZoneSel').value==='sea'||$('envZoneSel').value==='beach'?'sea':'forest'));});
+  const seaPatch=async()=>{await env.build();
+   const r=env.updateSea({pressure:parseFloat($('sl_seaPressure').value),
+    temp:parseFloat($('sl_seaTemp').value),wind:parseFloat($('sl_seaWind').value),
+    tideHour:parseFloat($('sl_tideHour').value),moonPhase:parseFloat($('sl_moonPhase').value)});
+   $('envInfo').textContent='🌊 Waves '+r.waveHeight+'m · current '+r.current+
+    ' · density '+r.density+' kg/m³ · buoyancy submerged '+Math.round(r.buoyancy*100)+
+    '% · ice '+Math.round(r.ice*100)+'% · evaporation '+r.evap+
+    ' · tide '+r.tide+'m'+(r.storm?' · ⛈ STORM':'');};
+  for(const id of['sl_seaPressure','sl_seaTemp','sl_seaWind','sl_tideHour','sl_moonPhase'])
+   $(id).addEventListener('input',e=>{const o=$('out_'+id.slice(3));
+    if(o)o.textContent=e.target.value;seaPatch();});
+  const citySel=$('citySel');
+  for(const [k,c] of Object.entries(CITY_LIST)){const o=document.createElement('option');
+   o.value=k;o.textContent=c.label;citySel.appendChild(o);}
+  window.__buildCity=async key=>{const st=await cityLib.build(key||citySel.value);
+   nav.setView(CITY_ZONE.pos,CITY_ZONE.look);
+   $('cityInfo').textContent='🏙 '+st.city+' · '+st.buildings+' buildings · '+st.roads+
+    ' roads · '+st.rails+' rail · '+st.waters+' water · '+st.pois+' POI · '+st.lamps+
+    ' lamps · traffic '+st.traffic+' · tagged height '+st.tagged.height+'/levels '+
+    st.tagged.levels+'/colour '+st.tagged.colour+'/roof '+st.tagged.roof+
+    ' · '+st.source+' · '+st.credit;return st;};
+  $('cityBtn').addEventListener('click',()=>window.__buildCity());
+  citySel.addEventListener('change',()=>window.__buildCity());}
+
  if(window.lucide)lucide.createIcons();}
 // jump-nav chips built from section headings; header stays pinned while body scrolls
 {const nav=$('jumpNav'),body=$('panelBody');
  const wanted=['Camera','Character generator','Pose & face','World','Party','Shadow summon',
-  'Skin & accessories','CC0 library','REBORN cast','Extras','Living world','Buildings','Cloth fit','Damage','Record'];
+  'Navigation','Skin & accessories','CC0 library','REBORN cast','Extras','Living world','Lively Earth','Detail district','Buildings','Cloth fit','Damage','Record'];
  const heads=[...body.querySelectorAll('h3')];
  for(const w of wanted){const h=heads.find(x=>x.textContent.trim().startsWith(w));if(!h)continue;
   const chip=document.createElement('button');chip.type='button';
@@ -3031,7 +3229,7 @@ function frame(dt,render=true){renderer.info.reset();
  if(selectedParty>=0&&party[selectedParty]){partyRing.visible=true;
   partyRing.position.set(party[selectedParty].root.position.x,0.05,party[selectedParty].root.position.z);}
  else partyRing.visible=false;
- cc0.tick(dt);reborn.tick(elapsed);waterWorld.group.visible=cc0.worldGroup.visible;waterWorld.tick(elapsed,dt,camera.position);extras.tick(elapsed,dt);living.tick(elapsed,dt);lively.tick(elapsed,dt,camera.position);window.__earthCam=earth.tick(window.__rawDt||dt,elapsed);if(window.__perfTick)window.__perfTick();if((frameCount%30)===0&&window.__earthSyncUI)window.__earthSyncUI();if(window.__shotTick)window.__shotTick(dt);if(window.__npcTick)window.__npcTick(dt,elapsed);
+ cc0.tick(dt);reborn.tick(elapsed);waterWorld.group.visible=cc0.worldGroup.visible;waterWorld.tick(elapsed,dt,camera.position);extras.tick(elapsed,dt);living.tick(elapsed,dt);lively.tick(elapsed,dt,camera.position);detail.tick(elapsed,dt,camera.position);env.tick(elapsed,dt,camera.position);cityLib.tick(elapsed,dt);nav.tick(dt);if((frameCount%12)===0&&window.__drawMinimap)window.__drawMinimap();window.__earthCam=earth.tick(window.__rawDt||dt,elapsed);if(window.__perfTick)window.__perfTick();if((frameCount%30)===0&&window.__earthSyncUI)window.__earthSyncUI();if(window.__shotTick)window.__shotTick(dt);if(window.__npcTick)window.__npcTick(dt,elapsed);
  // LOD culling by viewer range (default full = no culling)
  if(viewDist<800){const cullGroups=[townGroup,forestGroup,natureGroup,castle];
   let visibleCount=0,culledCount=0;
@@ -3089,6 +3287,7 @@ function frame(dt,render=true){renderer.info.reset();
  if(camera.position.distanceTo(camPos)>34)camera.position.copy(camPos);
  else camera.position.lerp(camPos,1-Math.pow(0.0018,dt));
  if(window.__shotCam){camera.position.copy(window.__shotCam.pos);look.copy(window.__shotCam.look);}
+ if(nav.cam.active&&state.camera!=='earth'){camera.position.copy(nav.cam.pos);look.copy(nav.cam.look);}
  if(state.camera==='earth'&&window.__earthCam){
   camera.position.copy(window.__earthCam.pos);look.copy(window.__earthCam.look);
   camera.up.copy(window.__earthCam.up);
@@ -3117,7 +3316,7 @@ window.studio={state,damage,renderer,scene,camera,frame,integrated,bones,root,mo
  hit:(part,sev=0.8)=>{applyDamage(damage,part,sev);},
  summon:(kind)=>{if(kind)state.summon=kind;doSummon();},dismiss:dismissSummon,
  spawn:spawnParty,party:()=>party.map(m=>m.label),
- cc0,cc0Library:CC0_LIBRARY,buildWorld:window.__buildWorld,reborn,castPresets:REBORN_CAST,zones:REBORN_ZONES,waterWorld,waterZones:WATER_ZONES,extras,extrasZones:EXTRAS_ZONES,living,livingZones:LIVING_ZONES,earth,earthCities:EARTH_CITIES,clothMats,clothColors,
+ cc0,cc0Library:CC0_LIBRARY,buildWorld:window.__buildWorld,reborn,castPresets:REBORN_CAST,zones:REBORN_ZONES,waterWorld,waterZones:WATER_ZONES,extras,extrasZones:EXTRAS_ZONES,living,livingZones:LIVING_ZONES,earth,earthCities:EARTH_CITIES,detail,detailZones:DETAIL_ZONES,nav,navZones:NAV_ZONES,env,envZones:ENV_ZONES,cityLib,cityList:CITY_LIST,lively,clothMats,clothColors,
  healAll:()=>{state.healing=true;}};
 </script>
 </body></html>

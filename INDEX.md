@@ -1,0 +1,22 @@
+# Studio modular index (read only what you need)
+- `index.html` — page + controllers + animation + collision wiring
+- `character-generator.js` — PRESETS, SEX_BASE, applyCharacterParams(bones,root,params)
+- `collision-library.js` — bodyCapsules(bones,scale), collidePoint, minClearance
+- `damage-system.js` — createDamageState, applyDamage, healDamage, damageModifiers
+- `assets/donghua-hero.vrm` — repainted authored character (VRoid license)
+- `../bake-donghua-vrm.py` — texture repaint + optimisation bake
+- `../qa-donghua-studio.mjs` — screenshots + pose/weapon/damage clearance QA
+- `AI-KNOWLEDGE.md` — START HERE for AI agents: rules, modules, APIs, licences, workflows
+- `AGENTS.md` — short agent instructions
+- `REBORN-SHOOTING-PLAN.md` — pilot plan, no recording until Steven approves
+- `cc0-library.js` — CC0_LIBRARY (600), createCC0, place(), open world
+- `detail-library.js` — createDetail, DETAIL_ZONES (A+B+C district/weather/broadcast/5G/live)
+- `env-library.js` — createEnv, ENV_ZONES (forest/desert/snow/beach/sea/tides/creatures)
+- `city-library.js` — createCity, CITY_LIST (12 OSM cities streamed)
+- `nav-library.js` — createNav, NAV_ZONES (minimap/teleport/WASD/bookmarks)
+- `earth-library.js` — createEarth (planet→street, LOD streaming, memory meter)
+- `lively-library.js` — createLively (real KL OSM, quest, soundscape)
+- `living-library.js` — createLiving (NPC life/bank/tax/stock/rail)
+- `extras-library.js` — createExtras (sky/topography/port/magic/audio)
+- `water-library.js` — createWaterWorld (river/lake/waterfall/sea)
+- `reborn-library.js` — REBORN_CAST/ZONES, createReborn
