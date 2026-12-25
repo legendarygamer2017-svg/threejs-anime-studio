@@ -106,6 +106,7 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
   <option value="orbit">Orbit (auto rotate)</option>
   <option value="free">Free orbit (drag)</option>
   <option value="world">🌍 Open world aerial</option>
+  <option value="earth">🌐 Full Earth</option>
  </select>
  <h3>Character generator</h3>
  <label>Character</label>
@@ -334,6 +335,25 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
  <div class="row" style="margin-top:6px"><button id="worldBtn">🌍 Build huge open world</button>
  <button id="worldClearBtn">Hide world</button></div>
  <p class="hint" id="cc0Info">600 curated CC0 models: characters, animals, buildings, structures, vehicles, nature, objects. Full catalogue loads all 50 Kenney packs. Open world = 520m map, city/suburb/fantasy/nature/harbour.</p>
+ <h3>🌐 Full Earth — planet to street</h3>
+ <div class="row"><button id="earthBtn">🌐 Open full Earth</button>
+ <button id="earthExitBtn">Exit Earth</button></div>
+ <div class="grid"><div><label>City / focus</label><select id="earthCitySel"></select></div>
+ <div><label>Zoom level</label><select id="earthLevelSel">
+  <option value="planet">🪐 Planet</option><option value="continent">🌏 Continent</option>
+  <option value="region">🗺 Region</option><option value="city">🏙 City</option>
+  <option value="district">🏘 District</option>
+  <option value="street">🚶 Street (local world)</option></select></div></div>
+ <div class="sliderRow"><span>Altitude</span>
+ <input type="range" id="sl_earthAlt" min="0" max="100" step="0.5" value="100">
+ <output id="out_earthAlt">16000km</output></div>
+ <div class="sliderRow"><span>UTC hour</span>
+ <input type="range" id="sl_earthHour" min="0" max="24" step="0.25" value="4">
+ <output id="out_earthHour">4.0</output></div>
+ <label><input type="checkbox" id="chk_earthRotate"> Auto-rotate planet</label>
+ <label><input type="checkbox" id="chk_earthLabels" checked> City labels</label>
+ <p class="hint" id="earthInfo">True scale Earth (radius 6,371km, circumference 40,030km): continents, islands, oceans/seas, 48 cities. Drag to move focus, wheel to zoom planet→continent→city→district, street loads the detailed local world. Day/night terminator + city lights. No shooting yet.</p>
+ <p class="hint" id="perfInfo">FPS / memory meter starts with Earth or world build.</p>
  <h3>🎬 REBORN cast, props &amp; zones</h3>
  <label>Cast preset (CC0 authored, no overlay)</label><select id="castSel"></select>
  <div class="row"><button id="castBtn">⭐ Apply cast preset</button>
@@ -486,6 +506,7 @@ import {REBORN_CAST,REBORN_ZONES,createReborn} from './reborn-library.js';
 import {createWaterWorld,WATER_ZONES} from './water-library.js';
 import {createExtras,EXTRAS_ZONES} from './extras-library.js';
 import {createLiving,LIVING_ZONES} from './living-library.js';
+import {createEarth,EARTH_CITIES,EARTH_LEVELS} from './earth-library.js';
 const $=id=>document.getElementById(id);
 const state={t:0,playing:true,speed:1,loop:true,camera:'follow',pose:'auto',expr:'smile',
  hair:'long',hairColor:0x3a2a5c,outfit:'black',weapon:'fan',scene:'dungeon',weather:'sparkle',
@@ -503,7 +524,7 @@ const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:tru
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
 renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.info.autoReset=false;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
 document.body.appendChild(renderer.domElement);
 const MAX_ANISO=renderer.capabilities.getMaxAnisotropy();
@@ -920,6 +941,7 @@ window.__waterWorld=waterWorld;window.__cc0=cc0;
 const reborn=createReborn(THREE,scene,msg=>status(msg));window.__reborn=reborn;
 const extras=createExtras(THREE,{scene,sun,hemi,cc0,onStatus:msg=>status(msg)});window.__extras=extras;
 const living=createLiving(THREE,{scene,extras,onStatus:msg=>status(msg)});window.__living=living;
+const earth=createEarth(THREE,{onStatus:msg=>status(msg)});scene.add(earth.group);window.__earth=earth;
 let currentBuilding=null,buildingMode='exterior';
 function rebuildBuilding(){const type=$('buildingSel').value||'office';
  const col=$('bColorSel').value;
@@ -1912,7 +1934,11 @@ $('sexSel').addEventListener('change',e=>{state.sex=e.target.value;
  state.preset='custom';$('presetSel').value='custom';syncSliders();applyParams();
  status('Build: '+state.sex);});
 function bindSelect(id,key,fn){$(id).addEventListener('change',e=>{state[key]=e.target.value;if(fn)fn();});}
-bindSelect('cameraSel','camera',()=>status('Camera: '+$('cameraSel').selectedOptions[0].text));
+bindSelect('cameraSel','camera',()=>{
+ if(state.camera==='earth'&&window.__setEarthMode){
+  window.__setEarthMode(true);earth.show();}
+ else if(earth.active&&window.__setEarthMode)window.__setEarthMode(false);
+ status('Camera: '+$('cameraSel').selectedOptions[0].text);});
 bindSelect('poseSel','pose',applyWeapon);bindSelect('exprSel','expr');
 bindSelect('hairSel','hair',applyHair);
 $('hairColorSel').addEventListener('change',e=>{state.hairColor=parseInt(e.target.value);applyParams();});
@@ -2164,6 +2190,82 @@ addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))retu
   const r=await cc0.buildWorld();reborn.buildZones();window.__waterStats=waterWorld.build();waterWorld.group.visible=true;window.__extrasStats=await extras.build();extras.group.visible=true;window.__livingStats=living.build();living.group.visible=true;cc0.applyViewRange(viewDist,0);return r;};}
 
 
+// ---------- Full Earth: planet -> street, LOD streaming, memory meter ----------
+{const citySel=$('earthCitySel');
+ for(const c of EARTH_CITIES){const o=document.createElement('option');
+  o.value=c.name;o.textContent=c.name;citySel.appendChild(o);}
+ citySel.value='Kuala Lumpur';
+ let savedFog=0.028,savedBg=null;
+ window.__setEarthMode=on=>{
+  if(on){savedFog=scene.fog.density;savedBg=scene.background;
+   scene.fog.density=0;scene.background=new THREE.Color(0x02060f);
+   camera.near=2;camera.far=90000;camera.updateProjectionMatrix();
+   state.camera='earth';$('cameraSel').value='earth';}
+  else{earth.hide();scene.fog.density=savedFog;
+   if(savedBg)scene.background=savedBg;
+   camera.near=0.1;camera.far=Math.max(1600,viewDist*2.2);
+   camera.updateProjectionMatrix();camera.up.set(0,1,0);}};
+ earth.onStreet=async focus=>{
+  window.__setEarthMode(false);
+  status('🚶 Street level — loading detailed local world near '+focus.name+'…');
+  await window.__buildWorld();
+  window.__zoneCam={x:0,z:44,dx:-26,dz:34,h:18};state.camera='zone';
+  status('🚶 Street level local world ('+focus.name+' focus). Open Earth again to zoom back out.');};
+ const altFromSlider=v=>Math.round(8*Math.pow(22000/8,v/100));
+ const sliderFromAlt=a=>Math.round(100*Math.log(a/8)/Math.log(22000/8));
+ $('earthBtn').addEventListener('click',()=>{
+  window.__setEarthMode(true);earth.show('planet');
+  earth.setCity(citySel.value);earth.setLevel('planet');
+  $('earthLevelSel').value='planet';
+  status('🌐 Full Earth — drag focus, wheel zoom to city/district, street loads local world.');});
+ $('earthExitBtn').addEventListener('click',()=>{
+  window.__setEarthMode(false);state.camera='follow';$('cameraSel').value='follow';
+  status('Exited Earth.');});
+ citySel.addEventListener('change',()=>{
+  if(!earth.active){window.__setEarthMode(true);earth.show('continent');}
+  earth.setCity(citySel.value);
+  if(earth.stats().altKm>7000)earth.setLevel('continent');
+  status('🌐 Earth focus: '+citySel.value);});
+ $('earthLevelSel').addEventListener('change',e=>{
+  if(e.target.value==='street'){earth.setLevel('street');return;}
+  if(!earth.active){window.__setEarthMode(true);earth.show(e.target.value);}
+  else earth.setLevel(e.target.value);
+  status('🌐 Earth level: '+e.target.value);});
+ $('sl_earthAlt').addEventListener('input',e=>{
+  const a=altFromSlider(parseFloat(e.target.value));
+  $('out_earthAlt').textContent=a>=1000?Math.round(a/100)/10+'k km':a+'km';
+  if(earth.active)earth.setAlt(a);});
+ $('sl_earthHour').addEventListener('input',e=>{
+  const h=parseFloat(e.target.value);
+  $('out_earthHour').textContent=h.toFixed(1);earth.setTime(h);});
+ $('chk_earthRotate').addEventListener('change',e=>earth.setAutoRotate(e.target.checked));
+ $('chk_earthLabels').addEventListener('change',e=>earth.setLabels(e.target.checked));
+ window.__earthSyncUI=()=>{if(!earth.active)return;
+  const st=earth.stats();
+  $('sl_earthAlt').value=sliderFromAlt(Math.max(8,st.altKm));
+  $('out_earthAlt').textContent=st.altKm>=1000?
+   Math.round(st.altKm/100)/10+'k km':st.altKm+'km';
+  $('earthInfo').textContent='🌐 '+st.level+' · altitude '+st.altKm.toLocaleString()+
+   'km · focus '+st.city+' · chunks live '+st.chunksLive+
+   ' (streamed '+st.chunksStreamed+', evicted '+st.chunksEvicted+
+   ', pooled '+st.pooled+') · terminator noon lon '+st.terminatorLon+'°';};
+ // FPS / memory meter (updated 2x/sec, cheap)
+ let fpsFrames=0,fpsTime=performance.now();
+ window.__perfTick=()=>{fpsFrames++;
+  const now=performance.now();
+  if(now-fpsTime<500)return;
+  const fps=Math.round(fpsFrames*1000/(now-fpsTime));
+  fpsFrames=0;fpsTime=now;
+  const m=earth.memory(renderer);const li=window.__lastInfo||{};
+  m.drawCalls=li.calls;m.triangles=li.triangles;m.geometries=li.geometries;m.textures=li.textures;
+  $('perfInfo').textContent='⚙ '+fps+' FPS · draw calls '+(m.drawCalls??'-')+
+   ' · triangles '+(m.triangles?Math.round(m.triangles/1000)+'k':'-')+
+   ' · geometries '+(m.geometries??'-')+' · textures '+(m.textures??'-')+
+   ' ('+m.textureMB+'MB earth, cap '+m.textureCap+'px)'+
+   (m.jsHeapMB?' · JS heap '+m.jsHeapMB+'MB':'')+
+   ' · chunks '+m.chunksLive+' pooled '+m.pooled+' disposed '+m.disposed;
+  window.__fps=fps;window.__perf=m;};}
+
 // ---------- REBORN cast presets / props / zones (approval build, no shooting yet) ----------
 {const castSel=$('castSel'),zoneSel=$('zoneSel');
  for(const k in REBORN_CAST){const o=document.createElement('option');
@@ -2309,12 +2411,16 @@ let dragging=false,lastX=0,lastY=0;
 renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;});
 addEventListener('pointerup',()=>dragging=false);
 addEventListener('pointermove',e=>{if(!dragging)return;
+ if(state.camera==='earth'&&earth.active){
+  earth.drag(e.clientX-lastX,e.clientY-lastY);
+  lastX=e.clientX;lastY=e.clientY;return;}
  state.yaw-=(e.clientX-lastX)*0.008;
  state.pitch=Math.max(0.04,Math.min(1.25,state.pitch+(e.clientY-lastY)*0.006));
  lastX=e.clientX;lastY=e.clientY;
  if(state.camera!=='free'&&state.camera!=='orbit'){state.camera='free';$('cameraSel').value='free';
   status('Camera: Free orbit (drag)');}});
 addEventListener('wheel',e=>{if(e.target.closest&&e.target.closest('#panel'))return;
+ if(state.camera==='earth'&&earth.active){earth.wheel(e.deltaY);return;}
  state.zoom=Math.max(0.4,Math.min(6,state.zoom*(e.deltaY>0?1.09:0.92)));},{passive:true});
 let recorder=null,chunks=[];
 $('recordBtn').addEventListener('click',()=>{
@@ -2440,7 +2546,7 @@ function segInfo(t){if(t<12)return['Walk →',-2.6+(t/12)*2.8,'walk'];
  if(t<19)return['Cast ✦',0.2,'cast'];return['Sunset walk →',0.2+((t-19)/11)*2.6,'walk'];}
 function setBone(name,x,y,z,k=0.35){const b=bones[name];if(!b)return;
  b.rotation.x+=(x-b.rotation.x)*k;b.rotation.y+=(y-b.rotation.y)*k;b.rotation.z+=(z-b.rotation.z)*k;}
-function frame(dt,render=true){
+function frame(dt,render=true){renderer.info.reset();
  elapsed+=dt;
  if(state.healing){if(!tickRecovery(damage,dt,0.22)){state.healing=false;
    status('✨ '+damageSummary(damage));}}
@@ -2884,7 +2990,7 @@ function frame(dt,render=true){
  if(selectedParty>=0&&party[selectedParty]){partyRing.visible=true;
   partyRing.position.set(party[selectedParty].root.position.x,0.05,party[selectedParty].root.position.z);}
  else partyRing.visible=false;
- cc0.tick(dt);reborn.tick(elapsed);waterWorld.group.visible=cc0.worldGroup.visible;waterWorld.tick(elapsed,dt,camera.position);extras.tick(elapsed,dt);living.tick(elapsed,dt);if(window.__shotTick)window.__shotTick(dt);if(window.__npcTick)window.__npcTick(dt,elapsed);
+ cc0.tick(dt);reborn.tick(elapsed);waterWorld.group.visible=cc0.worldGroup.visible;waterWorld.tick(elapsed,dt,camera.position);extras.tick(elapsed,dt);living.tick(elapsed,dt);window.__earthCam=earth.tick(window.__rawDt||dt,elapsed);if(window.__perfTick)window.__perfTick();if((frameCount%30)===0&&window.__earthSyncUI)window.__earthSyncUI();if(window.__shotTick)window.__shotTick(dt);if(window.__npcTick)window.__npcTick(dt,elapsed);
  // LOD culling by viewer range (default full = no culling)
  if(viewDist<800){const cullGroups=[townGroup,forestGroup,natureGroup,castle];
   let visibleCount=0,culledCount=0;
@@ -2942,12 +3048,23 @@ function frame(dt,render=true){
  if(camera.position.distanceTo(camPos)>34)camera.position.copy(camPos);
  else camera.position.lerp(camPos,1-Math.pow(0.0018,dt));
  if(window.__shotCam){camera.position.copy(window.__shotCam.pos);look.copy(window.__shotCam.look);}
+ if(state.camera==='earth'&&window.__earthCam){
+  camera.position.copy(window.__earthCam.pos);look.copy(window.__earthCam.look);
+  camera.up.copy(window.__earthCam.up);
+  camera.near=Math.max(0.5,window.__earthCam.altKm*0.02);
+  camera.far=90000;camera.updateProjectionMatrix();}
+ else if(camera.up.y!==1)camera.up.set(0,1,0);
  camera.lookAt(look);
- if(render)composer.render();
+ if(render){composer.render();
+  window.__lastInfo={calls:renderer.info.render.calls,
+   triangles:renderer.info.render.triangles,
+   geometries:renderer.info.memory.geometries,
+   textures:renderer.info.memory.textures};}
 }
 const clock=new THREE.Clock();
 function animate(){requestAnimationFrame(animate);
- if(model)frame(Math.min(clock.getDelta(),0.05));}
+ const raw=clock.getDelta();window.__rawDt=raw;
+ if(model)frame(Math.min(raw,0.05));}
 animate();
 window.ready=false;
 window.studio={state,damage,renderer,scene,camera,frame,integrated,bones,root,moveStats:()=>window.__moveStats,
@@ -2959,7 +3076,7 @@ window.studio={state,damage,renderer,scene,camera,frame,integrated,bones,root,mo
  hit:(part,sev=0.8)=>{applyDamage(damage,part,sev);},
  summon:(kind)=>{if(kind)state.summon=kind;doSummon();},dismiss:dismissSummon,
  spawn:spawnParty,party:()=>party.map(m=>m.label),
- cc0,cc0Library:CC0_LIBRARY,buildWorld:window.__buildWorld,reborn,castPresets:REBORN_CAST,zones:REBORN_ZONES,waterWorld,waterZones:WATER_ZONES,extras,extrasZones:EXTRAS_ZONES,living,livingZones:LIVING_ZONES,clothMats,clothColors,
+ cc0,cc0Library:CC0_LIBRARY,buildWorld:window.__buildWorld,reborn,castPresets:REBORN_CAST,zones:REBORN_ZONES,waterWorld,waterZones:WATER_ZONES,extras,extrasZones:EXTRAS_ZONES,living,livingZones:LIVING_ZONES,earth,earthCities:EARTH_CITIES,clothMats,clothColors,
  healAll:()=>{state.healing=true;}};
 </script>
 </body></html>

@@ -77,3 +77,14 @@
   boards, cinema, theme park (ferris/coaster/carousel), town hall fictional
   tax/government/voting/public services/budget/laws, police/thieves/crime/
   justice/reputation, real-time clock + speed control driving day-night/seasons.
+
+## Full Earth (earth-library.js)
+- NASA Blue Marble day / night-lights / topology / water-mask imagery (public
+  domain), local copies `assets/earth-day.jpg`, `earth-night.jpg`,
+  `earth-topology.png`, `earth-water.png`. Texture cap 2048px desktop /
+  1024px low-memory (~28MB GPU), anisotropy <=4.
+- True scale globe radius 6,371km; planet/continent/region/city/district
+  zoom with pooled instanced LOD chunks (dispose + evict far chunks, hard
+  cap 64 live), street level hands over to the detailed local open world.
+- FPS/memory meter in panel: FPS, draw calls, triangles, geometries,
+  textures, JS heap, chunks live/pooled/disposed.
