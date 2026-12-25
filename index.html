@@ -412,6 +412,19 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
  <div class="row"><button id="voteBtn">🗳 Vote</button>
  <button id="dropTestBtn">⚫ Collision drop test</button></div>
  <p class="hint" id="livingInfo">MRT/LRT/HSR + stations/tunnel, helicopter, traffic, market/restaurants, bank/ATM/vault/accounts, hospital/pharmacy, school/university, companies/stock+crypto (fictional), cinema/theme park, town hall tax/voting, NPC homes/jobs/food/sleep/money/health/life cycle, police/crime/reputation.</p>
+ <h3>🌏 Lively Earth — real KL, sound, quests</h3>
+ <div class="row"><button id="livelyBtn">🌏 Build lively KL</button>
+ <button id="livelySoundBtn">🔊 Soundscape</button></div>
+ <div class="row"><button id="livelyTalkBtn">💬 Talk / quest</button>
+ <button id="livelyChoiceBtn">➡ Choice 1</button></div>
+ <div class="grid"><div><label>Weather (simulated KL)</label><select id="livelyWeatherSel">
+  <option value="clear">☀ Clear 31°C</option><option value="cloudy">☁ Cloudy</option>
+  <option value="rain">🌧 Rain</option><option value="storm">⛈ Storm</option></select></div>
+ <div><label>View</label><select id="livelyZoneSel"><option value="kl">Real KL aerial</option>
+  <option value="klcc">KLCC</option><option value="bukit">Bukit Bintang</option></select></div></div>
+ <div class="row"><button id="livelyCratesBtn">📦 Rapier crates</button>
+ <button id="livelyFireBtn">🎆 Fireworks</button></div>
+ <p class="hint" id="livelyInfo">Real KL buildings/roads © OpenStreetMap contributors (ODbL), terrain, grass/trees sway+bend, birds/butterflies/pets, MRT/LRT/bus moving (simulated — live GTFS licence per-feed), festival, NPC quest, USGS earthquake ticker. No shooting yet.</p>
  <h3>Buildings — parametric</h3>
  <label>Building type</label><select id="buildingSel"></select>
  <div class="sliderRow"><span>Floors</span><input type="range" id="sl_bFloors" min="1" max="10" step="1" value="5"><output id="out_bFloors">5</output></div>
@@ -507,6 +520,7 @@ import {createWaterWorld,WATER_ZONES} from './water-library.js';
 import {createExtras,EXTRAS_ZONES} from './extras-library.js';
 import {createLiving,LIVING_ZONES} from './living-library.js';
 import {createEarth,EARTH_CITIES,EARTH_LEVELS} from './earth-library.js';
+import {createLively,LIVELY_ZONES} from './lively-library.js';
 const $=id=>document.getElementById(id);
 const state={t:0,playing:true,speed:1,loop:true,camera:'follow',pose:'auto',expr:'smile',
  hair:'long',hairColor:0x3a2a5c,outfit:'black',weapon:'fan',scene:'dungeon',weather:'sparkle',
@@ -942,6 +956,7 @@ const reborn=createReborn(THREE,scene,msg=>status(msg));window.__reborn=reborn;
 const extras=createExtras(THREE,{scene,sun,hemi,cc0,onStatus:msg=>status(msg)});window.__extras=extras;
 const living=createLiving(THREE,{scene,extras,onStatus:msg=>status(msg)});window.__living=living;
 const earth=createEarth(THREE,{onStatus:msg=>status(msg)});scene.add(earth.group);window.__earth=earth;
+const lively=createLively(THREE,{scene,onStatus:msg=>status(msg)});window.__lively=lively;
 let currentBuilding=null,buildingMode='exterior';
 function rebuildBuilding(){const type=$('buildingSel').value||'office';
  const col=$('bColorSel').value;
@@ -2394,6 +2409,32 @@ addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))retu
   const v=living.vote($('voteSel').value);status('🗳 Fictional vote counted: '+JSON.stringify(v));});
  $('dropTestBtn').addEventListener('click',async()=>{await window.__buildWorld();
   living.dropTest();status('⚫ Collision test: balls drop on terrain + water, no punch-through.');});
+
+ // lively Earth controls
+ {let soundOn=false;
+  const goZone=()=>{const z=LIVELY_ZONES[$('livelyZoneSel').value];
+   state.camera='world';if($('cameraSel'))$('cameraSel').value='world';
+   window.__livelyCam=z;status('🌏 '+z.label+' — real KL layout © OpenStreetMap contributors');};
+  window.__buildLively=async()=>{const st=await lively.build();goZone();
+   $('livelyInfo').textContent='🏙 '+st.kl.buildings+' real buildings · '+st.kl.roads+' roads © OpenStreetMap · '+
+    st.transit+' MRT/LRT/bus moving (simulated) · '+st.animals+' animals · grass '+st.grass+
+    ' · festival: '+st.festival+' · physics: '+st.physics+' · '+st.ticker;return st;};
+  $('livelyBtn').addEventListener('click',()=>window.__buildLively());
+  $('livelyZoneSel').addEventListener('change',async()=>{await window.__buildLively();});
+  $('livelySoundBtn').addEventListener('click',async()=>{await window.__buildLively();
+   soundOn=!soundOn;status('🔊 Soundscape '+lively.soundscape(soundOn));});
+  $('livelyWeatherSel').addEventListener('change',async e=>{await window.__buildLively();
+   const w=lively.setWeather(e.target.value);
+   status('🌦 KL weather (simulated): '+w.kind+' '+w.temp+'°C wind '+w.wind+'km/h');});
+  const showTalk=r=>{$('livelyInfo').textContent='💬 '+r.npc+': '+r.line+
+    (r.choices&&r.choices.length?'  [Choice 1: '+r.choices[0]+']':'');status('💬 '+r.npc+': '+r.line);};
+  $('livelyTalkBtn').addEventListener('click',async()=>{await window.__buildLively();showTalk(lively.talk());});
+  $('livelyChoiceBtn').addEventListener('click',async()=>{await window.__buildLively();
+   const r=lively.talk(0);showTalk(r);if(!r.complete&&r.choices&&r.choices[0]==='Continue')showTalk(lively.talk());});
+  $('livelyCratesBtn').addEventListener('click',async()=>{await window.__buildLively();
+   status('📦 '+lively.dropCrates(14)+' dropped — Rapier physics');});
+  $('livelyFireBtn').addEventListener('click',async()=>{await window.__buildLively();
+   lively.launchFirework();status('🎆 Festival fireworks');});}
  if(window.lucide)lucide.createIcons();}
 // jump-nav chips built from section headings; header stays pinned while body scrolls
 {const nav=$('jumpNav'),body=$('panelBody');
@@ -2990,7 +3031,7 @@ function frame(dt,render=true){renderer.info.reset();
  if(selectedParty>=0&&party[selectedParty]){partyRing.visible=true;
   partyRing.position.set(party[selectedParty].root.position.x,0.05,party[selectedParty].root.position.z);}
  else partyRing.visible=false;
- cc0.tick(dt);reborn.tick(elapsed);waterWorld.group.visible=cc0.worldGroup.visible;waterWorld.tick(elapsed,dt,camera.position);extras.tick(elapsed,dt);living.tick(elapsed,dt);window.__earthCam=earth.tick(window.__rawDt||dt,elapsed);if(window.__perfTick)window.__perfTick();if((frameCount%30)===0&&window.__earthSyncUI)window.__earthSyncUI();if(window.__shotTick)window.__shotTick(dt);if(window.__npcTick)window.__npcTick(dt,elapsed);
+ cc0.tick(dt);reborn.tick(elapsed);waterWorld.group.visible=cc0.worldGroup.visible;waterWorld.tick(elapsed,dt,camera.position);extras.tick(elapsed,dt);living.tick(elapsed,dt);lively.tick(elapsed,dt,camera.position);window.__earthCam=earth.tick(window.__rawDt||dt,elapsed);if(window.__perfTick)window.__perfTick();if((frameCount%30)===0&&window.__earthSyncUI)window.__earthSyncUI();if(window.__shotTick)window.__shotTick(dt);if(window.__npcTick)window.__npcTick(dt,elapsed);
  // LOD culling by viewer range (default full = no culling)
  if(viewDist<800){const cullGroups=[townGroup,forestGroup,natureGroup,castle];
   let visibleCount=0,culledCount=0;

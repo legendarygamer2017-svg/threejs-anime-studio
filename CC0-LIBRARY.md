@@ -88,3 +88,9 @@
   cap 64 live), street level hands over to the detailed local open world.
 - FPS/memory meter in panel: FPS, draw calls, triangles, geometries,
   textures, JS heap, chunks live/pooled/disposed.
+
+## Lively Earth (2026-12-25)
+- Real KL buildings/roads: © OpenStreetMap contributors, ODbL (assets/kl-osm.json, 815 buildings / 2,572 roads, KLCC–Bukit Bintang extract). Credit required in page/video.
+- Rapier physics Apache-2.0 via CDN, mini-physics fallback offline.
+- USGS earthquake feed: US public domain.
+- Soundscape/vegetation/animals/festival/quests: own procedural code. Transit + KL weather simulated (live GTFS/Open-Meteo licence limits).
