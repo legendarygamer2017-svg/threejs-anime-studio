@@ -71,6 +71,7 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
  #hud b{font-size:16px}#segLabel{display:none}#timeLabel{min-width:70px}
 }
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Noto+Sans+SC:wght@500;700&display=swap" rel="stylesheet">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
 </head><body>
 <div id="loading"><div class="card"><b>Three.js Anime Studio</b>
@@ -332,7 +333,7 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
  <div class="row" style="margin-top:6px"><button id="cc0FullBtn">📚 Full catalogue (4,764)</button></div>
  <div class="row" style="margin-top:6px"><button id="worldBtn">🌍 Build huge open world</button>
  <button id="worldClearBtn">Hide world</button></div>
- <p class="hint" id="cc0Info">242 curated CC0 models: characters, animals, buildings, structures, vehicles, nature, objects. Full catalogue loads all 50 Kenney packs. Open world = 520m map, city/suburb/fantasy/nature/harbour.</p>
+ <p class="hint" id="cc0Info">600 curated CC0 models: characters, animals, buildings, structures, vehicles, nature, objects. Full catalogue loads all 50 Kenney packs. Open world = 520m map, city/suburb/fantasy/nature/harbour.</p>
  <h3>🎬 REBORN cast, props &amp; zones</h3>
  <label>Cast preset (CC0 authored, no overlay)</label><select id="castSel"></select>
  <div class="row"><button id="castBtn">⭐ Apply cast preset</button>
@@ -352,6 +353,45 @@ button:hover{background:#38608f}button.on{background:#b03a5b;border-color:#ff8fa
  <div class="row"><button id="shotBtn">🎥 Preview shot</button>
  <button id="npcBtn">🧑 Spawn NPC crowd</button></div>
  <p class="hint" id="castInfo">Kael / Lilith / Serena / Dorian on CC0 authored models. Zones inside the huge open world. Approval screenshots first — no episode shooting yet.</p>
+ <h3>✨ Extras — sky, magic, topography, port, audio, physics</h3>
+ <div class="row"><button id="extrasBtn">✨ Build extras world</button>
+ <button id="skyBtn" aria-pressed="false">🌤 Sky + day/night</button></div>
+ <div class="sliderRow"><span>Time</span><input type="range" id="sl_hour" min="0" max="24" step="0.1" value="10.5"><output id="out_hour">10.5</output></div>
+ <div class="grid"><div><label>Season</label><select id="seasonSel">
+  <option value="spring">🌸 Spring</option><option value="summer" selected>☀ Summer</option>
+  <option value="autumn">🍂 Autumn</option><option value="winter">❄ Winter</option></select></div>
+ <div><label>Magic burst</label><select id="fxSel">
+  <option value="gold">✨ Gold</option><option value="fire">🔥 Fire</option><option value="ice">❄ Ice</option>
+  <option value="lightning">⚡ Lightning</option><option value="heal">💚 Heal</option>
+  <option value="shadow">🌑 Shadow</option><option value="petals">🌸 Petals</option>
+  <option value="explosion">💥 Explosion</option></select></div></div>
+ <div class="row"><button id="fxBtn">✨ Cast burst</button>
+ <button id="boltBtn">⚡ Lightning strike</button></div>
+ <div class="sliderRow"><span>Fog</span><input type="range" id="sl_fog" min="0" max="1" step="0.01" value="0"><output id="out_fog">0</output></div>
+ <label><input type="checkbox" id="chk_dayCycle"> Auto day/night cycle</label>
+ <div class="grid"><div><label>Ambience</label><select id="ambSel">
+  <option value="off">Off</option><option value="forest">🌲 Forest</option><option value="sea">🌊 Sea / port</option>
+  <option value="rain">🌧 Rain</option><option value="wind">💨 Wind</option></select></div>
+ <div><label>Sound FX</label><select id="sfxSel">
+  <option value="magic">✨ Magic</option><option value="levelup">⬆ Level up</option><option value="horn">🚢 Ship horn</option>
+  <option value="splash">💧 Splash</option><option value="whoosh">💨 Whoosh</option><option value="thunder">⛈ Thunder</option></select></div></div>
+ <div class="row"><button id="sfxBtn">🔊 Play SFX</button>
+ <button id="musicBtn" aria-pressed="false">🎵 Music</button></div>
+ <div class="row"><button id="physStackBtn">🧱 Physics stack</button>
+ <button id="physDropBtn">⚫ Drop ball</button>
+ <button id="physBoomBtn">💥 Explode</button></div>
+ <p class="hint" id="extrasInfo">Topography + roads/bridge/tunnel/dam/aqueduct/cable car/castle/village, port/cranes/containers/cargo+cruise/shipyard/terminal, interiors/clothing/weapons/vehicles showroom. Approval build — no shooting yet.</p>
+ <h3>🏙 Living world — rail, NPC life, bank, markets</h3>
+ <div class="row"><button id="livingBtn">🏙 Build living world</button>
+ <button id="livingInfoBtn">📋 Town report</button></div>
+ <div class="grid"><div><label>Clock speed</label><select id="clockSpeedSel">
+  <option value="0">⏸ Paused</option><option value="60" selected>1 game-hour / min</option>
+  <option value="360">Fast x6</option><option value="1440">Very fast x24</option></select></div>
+ <div><label>Vote (fictional)</label><select id="voteSel">
+  <option value="parks">🌳 Parks</option><option value="rail">🚇 Rail</option><option value="clinic">🏥 Clinic</option></select></div></div>
+ <div class="row"><button id="voteBtn">🗳 Vote</button>
+ <button id="dropTestBtn">⚫ Collision drop test</button></div>
+ <p class="hint" id="livingInfo">MRT/LRT/HSR + stations/tunnel, helicopter, traffic, market/restaurants, bank/ATM/vault/accounts, hospital/pharmacy, school/university, companies/stock+crypto (fictional), cinema/theme park, town hall tax/voting, NPC homes/jobs/food/sleep/money/health/life cycle, police/crime/reputation.</p>
  <h3>Buildings — parametric</h3>
  <label>Building type</label><select id="buildingSel"></select>
  <div class="sliderRow"><span>Floors</span><input type="range" id="sl_bFloors" min="1" max="10" step="1" value="5"><output id="out_bFloors">5</output></div>
@@ -444,6 +484,8 @@ import {createIntegratedHeroine} from './heroine-body.js';
 import {CC0_LIBRARY,CC0_CATEGORIES,CC0_CATALOG_URL,createCC0} from './cc0-library.js';
 import {REBORN_CAST,REBORN_ZONES,createReborn} from './reborn-library.js';
 import {createWaterWorld,WATER_ZONES} from './water-library.js';
+import {createExtras,EXTRAS_ZONES} from './extras-library.js';
+import {createLiving,LIVING_ZONES} from './living-library.js';
 const $=id=>document.getElementById(id);
 const state={t:0,playing:true,speed:1,loop:true,camera:'follow',pose:'auto',expr:'smile',
  hair:'long',hairColor:0x3a2a5c,outfit:'black',weapon:'fan',scene:'dungeon',weather:'sparkle',
@@ -876,6 +918,8 @@ const cc0=createCC0(THREE,new GLTFLoader(),SkeletonUtils,scene,msg=>status(msg))
 const waterWorld=createWaterWorld(THREE);scene.add(waterWorld.group);waterWorld.group.visible=false;
 window.__waterWorld=waterWorld;window.__cc0=cc0;
 const reborn=createReborn(THREE,scene,msg=>status(msg));window.__reborn=reborn;
+const extras=createExtras(THREE,{scene,sun,hemi,cc0,onStatus:msg=>status(msg)});window.__extras=extras;
+const living=createLiving(THREE,{scene,extras,onStatus:msg=>status(msg)});window.__living=living;
 let currentBuilding=null,buildingMode='exterior';
 function rebuildBuilding(){const type=$('buildingSel').value||'office';
  const col=$('bColorSel').value;
@@ -2079,7 +2123,7 @@ addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))retu
 {const catSel=$('cc0CatSel'),modelSel=$('cc0ModelSel'),search=$('cc0Search');
  let fullCatalog=null;
  for(const c of CC0_CATEGORIES){const o=document.createElement('option');o.value=c;o.textContent=c;catSel.appendChild(o);}
- const allOpt=document.createElement('option');allOpt.value='__all';allOpt.textContent='All curated (242)';catSel.appendChild(allOpt);
+ const allOpt=document.createElement('option');allOpt.value='__all';allOpt.textContent='All curated (600)';catSel.appendChild(allOpt);
  function entries(){
   const q=search.value.trim().toLowerCase();
   let list=fullCatalog||CC0_LIBRARY;
@@ -2104,27 +2148,27 @@ addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))retu
    fullCatalog=data.packs.flatMap(pk=>pk.models.map(m=>({cat:pk.name,label:m.name,pack:pk.id,
     file:m.file,target:3})));
    refresh();status('📚 Full catalogue ready — '+fullCatalog.length+' CC0 models. Search to filter.');
-  }catch(err){status('⚠ Catalogue load failed — curated 242 still available.');}});
+  }catch(err){status('⚠ Catalogue load failed — curated 600 still available.');}});
  $('worldBtn').addEventListener('click',async()=>{
   state.scene='openworld';$('sceneSel').value='openworld';appliedScene='';
   state.camera='world';$('cameraSel').value='world';
   try{Object.assign(sun.shadow.camera,{left:-130,right:130,top:130,bottom:-130,near:1,far:320});
    sun.shadow.camera.updateProjectionMatrix();
-   await cc0.buildWorld();reborn.buildZones();window.__waterStats=waterWorld.build();waterWorld.group.visible=true;cc0.applyViewRange(viewDist,0);}
+   await cc0.buildWorld();reborn.buildZones();window.__waterStats=waterWorld.build();waterWorld.group.visible=true;window.__extrasStats=await extras.build();extras.group.visible=true;window.__livingStats=living.build();living.group.visible=true;cc0.applyViewRange(viewDist,0);}
   catch(err){status('⚠ Open world build failed — check connection, try again.');}});
- $('worldClearBtn').addEventListener('click',()=>cc0.clearWorld());
+ $('worldClearBtn').addEventListener('click',()=>{cc0.clearWorld();extras.group.visible=false;living.group.visible=false;waterWorld.group.visible=false;});
  window.__buildWorld=async()=>{state.scene='openworld';$('sceneSel').value='openworld';appliedScene='';
   state.camera='world';$('cameraSel').value='world';
   Object.assign(sun.shadow.camera,{left:-130,right:130,top:130,bottom:-130,near:1,far:320});
   sun.shadow.camera.updateProjectionMatrix();
-  const r=await cc0.buildWorld();reborn.buildZones();window.__waterStats=waterWorld.build();waterWorld.group.visible=true;cc0.applyViewRange(viewDist,0);return r;};}
+  const r=await cc0.buildWorld();reborn.buildZones();window.__waterStats=waterWorld.build();waterWorld.group.visible=true;window.__extrasStats=await extras.build();extras.group.visible=true;window.__livingStats=living.build();living.group.visible=true;cc0.applyViewRange(viewDist,0);return r;};}
 
 
 // ---------- REBORN cast presets / props / zones (approval build, no shooting yet) ----------
 {const castSel=$('castSel'),zoneSel=$('zoneSel');
  for(const k in REBORN_CAST){const o=document.createElement('option');
   o.value=k;o.textContent=REBORN_CAST[k].label;castSel.appendChild(o);}
- for(const z of [...REBORN_ZONES,...WATER_ZONES]){const o=document.createElement('option');
+ for(const z of [...REBORN_ZONES,...WATER_ZONES,...EXTRAS_ZONES,...LIVING_ZONES]){const o=document.createElement('option');
   o.value=z.id;o.textContent=z.label;zoneSel.appendChild(o);}
  const castParam=new URLSearchParams(location.search).get('cast');
  function applyCast(key){
@@ -2143,7 +2187,7 @@ addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))retu
  $('zonesBtn').addEventListener('click',async()=>{await window.__buildWorld();});
  $('propSel').addEventListener('change',e=>reborn.showProp(e.target.value));
  zoneSel.addEventListener('change',async()=>{
-  const z=[...REBORN_ZONES,...WATER_ZONES].find(v=>v.id===zoneSel.value);if(!z)return;
+  const z=[...REBORN_ZONES,...WATER_ZONES,...EXTRAS_ZONES,...LIVING_ZONES].find(v=>v.id===zoneSel.value);if(!z)return;
   await window.__buildWorld();
   window.__zoneCam={x:z.x,z:z.z,dx:z.dx,dz:z.dz,h:z.h};state.camera='zone';status('🗺 Zone: '+z.label);});
  window.__applyCast=applyCast;window.__castPresets=REBORN_CAST;window.__zones=REBORN_ZONES;
@@ -2213,10 +2257,46 @@ addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))retu
   window.__castTint=REBORN_CAST[castParam].hair;
   setTimeout(()=>applyCast(castParam),2500);}}
 
+// ---------- extras controls ----------
+{let musicOn=false;
+ $('extrasBtn').addEventListener('click',async()=>{await window.__buildWorld();});
+ $('skyBtn').addEventListener('click',async()=>{await window.__buildWorld();
+  const on=!extras.skyState.enabled;extras.setSky(on);
+  $('skyBtn').setAttribute('aria-pressed',on);status(on?'🌤 Sky/day-night/seasons on.':'Sky off.');});
+ $('sl_hour').addEventListener('input',e=>{const h=parseFloat(e.target.value);
+  $('out_hour').textContent=h.toFixed(1);extras.setSky(true);extras.setTime(h);});
+ $('seasonSel').addEventListener('change',e=>{extras.setSky(true);extras.setSeason(e.target.value);
+  status('Season: '+e.target.value);});
+ $('sl_fog').addEventListener('input',e=>{const v=parseFloat(e.target.value);
+  $('out_fog').textContent=v.toFixed(2);extras.setSky(true);extras.setFog(v);});
+ $('chk_dayCycle').addEventListener('change',e=>{extras.setSky(true);
+  extras.setTime(extras.skyState.hour,e.target.checked);});
+ $('fxBtn').addEventListener('click',async()=>{await window.__buildWorld();
+  extras.burst($('fxSel').value,0,1.8,0);extras.audio.sfx('magic');});
+ $('boltBtn').addEventListener('click',async()=>{await window.__buildWorld();extras.lightning(-40,70);});
+ $('ambSel').addEventListener('change',e=>extras.audio.ambience(e.target.value));
+ $('sfxBtn').addEventListener('click',()=>extras.audio.sfx($('sfxSel').value));
+ $('musicBtn').addEventListener('click',()=>{musicOn=!musicOn;extras.audio.music(musicOn);
+  $('musicBtn').setAttribute('aria-pressed',musicOn);});
+ $('physStackBtn').addEventListener('click',async()=>{await window.__buildWorld();extras.physicsStack();});
+ $('physDropBtn').addEventListener('click',async()=>{await window.__buildWorld();extras.physicsDrop();});
+ $('physBoomBtn').addEventListener('click',async()=>{await window.__buildWorld();extras.physicsExplode();});
+ window.__extrasStatsFn=()=>extras.stats();
+ $('livingBtn').addEventListener('click',async()=>{await window.__buildWorld();});
+ $('livingInfoBtn').addEventListener('click',async()=>{await window.__buildWorld();
+  const r=living.summary();$('livingInfo').textContent=r.clock+' · NPC '+r.agents+' · avg money '+r.avgMoney+
+   'c · health '+r.avgHealth+' · sick '+r.sick+' · treasury '+r.treasury+'c · stocks '+r.stocks.join(' ')+
+   ' · crypto '+r.crypto.join(' ');status('📋 '+r.clock+' — town report in panel.');});
+ $('clockSpeedSel').addEventListener('change',e=>living.setSpeed(parseFloat(e.target.value)));
+ $('voteBtn').addEventListener('click',async()=>{await window.__buildWorld();
+  const v=living.vote($('voteSel').value);status('🗳 Fictional vote counted: '+JSON.stringify(v));});
+ $('dropTestBtn').addEventListener('click',async()=>{await window.__buildWorld();
+  living.dropTest();status('⚫ Collision test: balls drop on terrain + water, no punch-through.');});
+ if(window.lucide)lucide.createIcons();}
 // jump-nav chips built from section headings; header stays pinned while body scrolls
 {const nav=$('jumpNav'),body=$('panelBody');
  const wanted=['Camera','Character generator','Pose & face','World','Party','Shadow summon',
-  'Skin & accessories','CC0 library','REBORN cast','Buildings','Cloth fit','Damage','Record'];
+  'Skin & accessories','CC0 library','REBORN cast','Extras','Living world','Buildings','Cloth fit','Damage','Record'];
  const heads=[...body.querySelectorAll('h3')];
  for(const w of wanted){const h=heads.find(x=>x.textContent.trim().startsWith(w));if(!h)continue;
   const chip=document.createElement('button');chip.type='button';
@@ -2804,7 +2884,7 @@ function frame(dt,render=true){
  if(selectedParty>=0&&party[selectedParty]){partyRing.visible=true;
   partyRing.position.set(party[selectedParty].root.position.x,0.05,party[selectedParty].root.position.z);}
  else partyRing.visible=false;
- cc0.tick(dt);reborn.tick(elapsed);waterWorld.group.visible=cc0.worldGroup.visible;waterWorld.tick(elapsed,dt,camera.position);if(window.__shotTick)window.__shotTick(dt);if(window.__npcTick)window.__npcTick(dt,elapsed);
+ cc0.tick(dt);reborn.tick(elapsed);waterWorld.group.visible=cc0.worldGroup.visible;waterWorld.tick(elapsed,dt,camera.position);extras.tick(elapsed,dt);living.tick(elapsed,dt);if(window.__shotTick)window.__shotTick(dt);if(window.__npcTick)window.__npcTick(dt,elapsed);
  // LOD culling by viewer range (default full = no culling)
  if(viewDist<800){const cullGroups=[townGroup,forestGroup,natureGroup,castle];
   let visibleCount=0,culledCount=0;
@@ -2879,7 +2959,7 @@ window.studio={state,damage,renderer,scene,camera,frame,integrated,bones,root,mo
  hit:(part,sev=0.8)=>{applyDamage(damage,part,sev);},
  summon:(kind)=>{if(kind)state.summon=kind;doSummon();},dismiss:dismissSummon,
  spawn:spawnParty,party:()=>party.map(m=>m.label),
- cc0,cc0Library:CC0_LIBRARY,buildWorld:window.__buildWorld,reborn,castPresets:REBORN_CAST,zones:REBORN_ZONES,waterWorld,waterZones:WATER_ZONES,clothMats,clothColors,
+ cc0,cc0Library:CC0_LIBRARY,buildWorld:window.__buildWorld,reborn,castPresets:REBORN_CAST,zones:REBORN_ZONES,waterWorld,waterZones:WATER_ZONES,extras,extrasZones:EXTRAS_ZONES,living,livingZones:LIVING_ZONES,clothMats,clothColors,
  healAll:()=>{state.healing=true;}};
 </script>
 </body></html>

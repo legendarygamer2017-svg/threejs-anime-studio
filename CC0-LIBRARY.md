@@ -50,3 +50,30 @@
 - 21 animated ripple rings; water zones in the zone selector (lake/fountain/harbour/river).
 - Camera shots (CatmullRom, no shake/zoom): establishing/crane/dolly/tracking/orbit90/
   lowHero/closeEyes/overShoulder/aerial. NPC crowd: 24 profession NPCs, waypoint wander.
+
+## Extras world (`extras-library.js`, 2026-12-25)
+- Curated selector expanded 265 -> 600 CC0 models (Interiors/Vehicles/Weapons/
+  Vegetation/Animals/Structures/Characters/Objects). Every added Kenney pack page
+  fetched 2026-12-25 states CC0 (kenney.nl/assets/<pack>).
+- Own procedural code: sky/day-night/seasons/fog/lightning/rainbow/aurora,
+  magic particle bursts, topography (mountains/valley/canyon/plateau/erosion)
+  + road/bridge/tunnel/terraces/retaining/drainage/dam/aqueduct/cable car/
+  lookout/mountain castle/valley village, port (cranes/containers/cargo ship/
+  breakwater/warehouses), cruise ship + terminal, shipyard dry dock,
+  interiors/clothing/weapons/vehicles showroom (CC0 models placed),
+  WebAudio synth ambience/music/SFX, mini physics/destruction.
+- Fonts Cinzel + Noto Sans SC (Google Fonts, OFL), Lucide icons (MIT).
+- Approval build only — no episode shooting/recording yet.
+
+## Living world (`living-library.js`, 2026-12-25, fictional systems)
+- MRT/LRT elevated + HSR, stations/stairs/tunnel portals, moving trains;
+  helicopter + helipads flying circuit; traffic + traffic lights; collision
+  registry (circle/box, terrain height, water surface — no punch-through).
+- 40 NPC agents: homes/jobs/food/water/sleep/money/health/weather/schedules/
+  needs, bank accounts/salary/tax/spending/saving/investing, HP/MP/level/XP/
+  skill points/stats/skills, life cycle newborn->old + generations (PG).
+- Bank/ATM/vault, market/restaurants/shops/cooking, hospital/clinic/pharmacy,
+  school/university, companies/offices, fictional stock + crypto/free-trade
+  boards, cinema, theme park (ferris/coaster/carousel), town hall fictional
+  tax/government/voting/public services/budget/laws, police/thieves/crime/
+  justice/reputation, real-time clock + speed control driving day-night/seasons.
