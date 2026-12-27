@@ -14,6 +14,7 @@
 - `detail-library.js` — createDetail, DETAIL_ZONES (A+B+C district/weather/broadcast/5G/live)
 - `env-library.js` — createEnv, ENV_ZONES (forest/desert/snow/beach/sea/tides/creatures)
 - `city-library.js` — createCity, CITY_LIST (12 OSM cities streamed)
+- `kl-osm-city-library.js` + `bike-kl.html` — createKLOsmCity, ride real KL streets (815 OSM buildings/2,572 roads, streamed tiles); `realistic-city-library.js` procedural fallback (see REALISTIC-CITY.md)
 - `nav-library.js` — createNav, NAV_ZONES (minimap/teleport/WASD/bookmarks)
 - `earth-library.js` — createEarth (planet→street, LOD streaming, memory meter)
 - `lively-library.js` — createLively (real KL OSM, quest, soundscape)
@@ -21,4 +22,5 @@
 - `extras-library.js` — createExtras (sky/topography/port/magic/audio)
 - `water-library.js` — createWaterWorld (river/lake/waterfall/sea)
 - `bgm-library.js` — BGM_TRACKS (396), createBGM (playBGM/stopBGM/duck/playSFX), searchAudio/byCategory/pickAudio; `audio-catalogue.js` + `BGM-LIBRARY.md` + `audio-manifest.json` + `assets/audio/` original BGM/SFX, category/tags/useCase per track
+- `shino-hero.js` — opt-in Shino donghua hero preset (char=shino-hero): black-violet hair, dark embroidered coat, teal fog backdrop, face lights, idle life; original Shino untouched
 - `reborn-library.js` — REBORN_CAST/ZONES, createReborn
