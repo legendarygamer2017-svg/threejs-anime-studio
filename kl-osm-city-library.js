@@ -11,7 +11,8 @@ import { createKLSwarmProps } from './kl-swarm-props.js';
 import { createKLRoadKit } from './kl-swarm-roads.js';
 import { createLandmarks } from './kl-swarm-landmarks.js';
 import { createKLTraffic } from './kl-swarm-traffic.js';
-export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
+import { createKLLighting, klContactShadow } from './kl-swarm-lighting.js';
+export function createKLOsmCity(THREE, { scene, data, seed = 26, renderer = null, quality = 'balanced' } = {}) {
   const group = new THREE.Group(); group.name = 'kl-osm-city'; scene.add(group);
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
   let s = seed * 9301 + 49297;
@@ -25,7 +26,7 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
     draw(c.getContext('2d'), w, h);
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
-    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; // mandi: texture richness at grazing angles
   }
   const noise = (g, w, h, n, cols, aMax = .14, sz = 2) => {
     for (let i = 0; i < n; i++) { g.fillStyle = pick(cols); g.globalAlpha = rnd(aMax); g.fillRect(rnd(w), rnd(h), rnd(sz) + 1, rnd(sz) + 1); }
@@ -172,44 +173,19 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
   M.white = roadKit.materials.whitePaintWorn;
   M.yellow = roadKit.materials.yellowPaintWorn;
   M.dark = roadKit.materials.patch;
-  // ---------- sky / sun / fog ----------
-  scene.fog = new THREE.Fog(0xd4e2ec, 140, 760);
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(1400, 24, 14), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { sunDir: { value: V3(.55, .62, .35).normalize() } },
-    vertexShader: 'varying vec3 vD; void main(){ vD=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec3 vD; uniform vec3 sunDir;
-      void main(){ float t=clamp(vD.y,0.,1.);
-        vec3 col=mix(vec3(.86,.90,.93),vec3(.36,.60,.86),pow(t,.62));
-        col=mix(col,vec3(.98,.90,.76),pow(max(dot(normalize(vec3(vD.x,0.,vD.z)),normalize(vec3(sunDir.x,0.,sunDir.z))),0.),3.)*(1.-t)*.55);
-        float s=max(dot(vD,sunDir),0.);
-        col+=vec3(1.,.92,.75)*(pow(s,900.)*3.2+pow(s,18.)*.28);
-        gl_FragColor=vec4(col,1.); }`,
-  }));
-  group.add(sky);
-  const sun = new THREE.DirectionalLight(0xfff0d6, 2.65);
-  sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536);
-  Object.assign(sun.shadow.camera, { left: -72, right: 72, top: 72, bottom: -72, near: 1, far: 340 });
-  sun.shadow.bias = -0.0004; sun.shadow.normalBias = .03;
-  group.add(sun, sun.target);
-  group.add(new THREE.HemisphereLight(0xbdd8ee, 0x8a7a63, .8));
-  const clouds = new THREE.Group(); group.add(clouds);
-  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: .82, flatShading: true });
-  for (let i = 0; i < 26; i++) {
-    const cl = new THREE.Group();
-    for (let k = 0; k < 3; k++) { const p = new THREE.Mesh(new THREE.SphereGeometry(rnd(7, 17), 7, 5), cloudMat); p.position.set(k * rnd(7, 12) - 20, rnd(2), rnd(7)); p.scale.y = .38; cl.add(p); }
-    cl.position.set(rnd(-520, 520), rnd(120, 190), rnd(-520, 520)); clouds.add(cl);
-  }
-  { // cheap env reflections for glass/steel (no external HDR)
-    const c = document.createElement('canvas'); c.width = 256; c.height = 128;
-    const g = c.getContext('2d'), grad = g.createLinearGradient(0, 0, 0, 128);
-    grad.addColorStop(0, '#5d94c4'); grad.addColorStop(.52, '#cfe2ee'); grad.addColorStop(.56, '#8a7a63'); grad.addColorStop(1, '#5c5142');
-    g.fillStyle = grad; g.fillRect(0, 0, 256, 128);
-    g.fillStyle = '#fff3d0'; g.beginPath(); g.arc(190, 34, 13, 0, 7); g.fill();
-    const env = new THREE.CanvasTexture(c);
-    env.mapping = THREE.EquirectangularReflectionMapping; env.colorSpace = THREE.SRGBColorSpace;
-    scene.environment = env; scene.environmentIntensity = .42;
-  }
+  // ---------- sky / sun / fog / env (swarm lighting lane) ----------
+  // HOOK (atmosphere/material richness, clean-room techniques only):
+  // `light` owns sky shader (procedural cumulus), fog, sun+hemi+bounce,
+  // structured env reflections, LED pulse, shadow-caster LOD and the
+  // adaptive perf governor. Future slots: post chain would wrap the
+  // renderer in bike-kl.html (no composer yet); water/veg richness would
+  // swap env/sky here + prop/tree materials in tiles — API stays this.
+  const light = createKLLighting(THREE, { scene, renderer, quality, adaptive: quality !== 'qa' });
+  // Warm grade (mandi-sungai clean-room lesson: warm sun + haze + soft
+  // shadows carry the look; exposure 1.07 in bike-kl, verified no clip):
+  light.sun.color.set(0xffe2b0); light.sun.intensity = 2.9;
+  light.hemi.color.set(0xd8e4ee); light.hemi.groundColor.set(0xa08a68); light.hemi.intensity = .68;
+  if (scene.fog) scene.fog.color.set(0xe2ddca); // warm horizon haze
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), new THREE.MeshStandardMaterial({ map: groundTex, roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -.08; ground.receiveShadow = true; group.add(ground);
 
@@ -322,8 +298,8 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
   }
   // Push a circle (pos {x,z}, radius r) out of every nearby collider.
   // Returns strongest hit {kind,nx,nz,depth} or null. Slide = caller projects velocity.
-  function resolveCircle(pos, r, ignore = null) {
-    let hit = null;
+  function resolveCircle(pos, r, ignore = null, mode = '') { // mode: ''|'static'|'buildings' (P2/P4)
+    let hit = null, converged = false;
     for (let iter = 0; iter < 7; iter++) {
       let pushed = false;
       const consider = (nx, nz, depth, kind, ref) => {
@@ -337,6 +313,7 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
         for (const [kind, idx] of grid.get(cellKey(gx, gz)) || []) {
           const id = kind + idx; if (seen.has(id)) continue; seen.add(id);
           if (kind === 'p') {
+            if (mode === 'buildings') continue;
             const pr = props[idx];
             const dx = pos.x - pr.x, dz = pos.z - pr.z, d = Math.hypot(dx, dz), min = r + pr.r;
             if (d < min) { const inv = d > 1e-4 ? 1 / d : 0; consider(d > 1e-4 ? dx * inv : 1, d > 1e-4 ? dz * inv : 0, min - d, pr.kind, pr); }
@@ -354,11 +331,47 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
             }
             const d = Math.sqrt(bd), inside = pointInPoly(pos.x, pos.z, b.pts);
             if (inside) {
-              // push out through nearest wall point
-              let nx = bx - pos.x, nz = bz - pos.z;
-              if (Math.hypot(nx, nz) < 1e-4) { nx = enx; nz = enz; }
-              const inv = 1 / (Math.hypot(nx, nz) || 1);
-              consider(nx * inv, nz * inv, d + r, 'building', b);
+              // P1 candidate-exit: abutting footprints (569 pairs, gap<0.5m)
+              // make nearest-wall exit land inside the neighbour at depth r
+              // and cycle forever. Try exit through every edge, shortest
+              // first; take first landing outside ALL buildings w/ clearance.
+              const cands = [];
+              for (let i2 = 0; i2 < b.pts.length; i2++) {
+                const [x1, z1] = b.pts[i2], [x2, z2] = b.pts[(i2 + 1) % b.pts.length];
+                const ex = x2 - x1, ez = z2 - z1, L2 = ex * ex + ez * ez || 1e-9;
+                let t = ((pos.x - x1) * ex + (pos.z - z1) * ez) / L2; t = Math.max(0, Math.min(1, t));
+                const qx = x1 + ex * t, qz = z1 + ez * t, dd = Math.hypot(qx - pos.x, qz - pos.z);
+                if (dd < 1e-4) continue;
+                cands.push({ ux: (qx - pos.x) / dd, uz: (qz - pos.z) / dd, push: dd + r });
+              }
+              cands.sort((a, b2) => a.push - b2.push);
+              let chosen = null, fallback = null;
+              for (const c of cands) {
+                const cx2 = pos.x + c.ux * c.push, cz2 = pos.z + c.uz * c.push;
+                let score = 0; // 0 clean, 1 clearance-only, 2 inside another
+                for (const o of bColl) {
+                  if (cx2 < o.minX - r || cx2 > o.maxX + r || cz2 < o.minZ - r || cz2 > o.maxZ + r) continue;
+                  if (pointInPoly(cx2, cz2, o.pts)) { score = 2; break; }
+                  let bd2 = 1e18;
+                  for (let i2 = 0; i2 < o.pts.length; i2++) {
+                    const [x1, z1] = o.pts[i2], [x2, z2] = o.pts[(i2 + 1) % o.pts.length];
+                    const ex = x2 - x1, ez = z2 - z1, L2 = ex * ex + ez * ez || 1e-9;
+                    let t = ((cx2 - x1) * ex + (cz2 - z1) * ez) / L2; t = Math.max(0, Math.min(1, t));
+                    bd2 = Math.min(bd2, (cx2 - (x1 + ex * t)) ** 2 + (cz2 - (z1 + ez * t)) ** 2);
+                  }
+                  if (Math.sqrt(bd2) < r - .02) score = Math.max(score, 1);
+                }
+                if (score === 0) { chosen = c; break; }
+                if (!fallback || score < fallback.score) fallback = { ...c, score };
+              }
+              const c = chosen || fallback;
+              if (c) consider(c.ux, c.uz, c.push, 'building', b);
+              else { // degenerate: nearest-wall fallback
+                let nx = bx - pos.x, nz = bz - pos.z;
+                if (Math.hypot(nx, nz) < 1e-4) { nx = enx; nz = enz; }
+                const inv = 1 / (Math.hypot(nx, nz) || 1);
+                consider(nx * inv, nz * inv, d + r, 'building', b);
+              }
             } else if (d < r) {
               let nx = pos.x - bx, nz = pos.z - bz;
               const inv = 1 / (Math.hypot(nx, nz) || 1);
@@ -367,8 +380,10 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
           }
         }
       }
-      for (const dc of dynColliders) {
+      for (const dc of mode ? [] : dynColliders) {
         if (dc === ignore) continue;
+        const gp = dc.ref && dc.ref.g && dc.ref.g.position; // P5 pre-reject, no alloc
+        if (gp && (Math.abs(pos.x - gp.x) > 9 || Math.abs(pos.z - gp.z) > 9)) continue;
         const c = dc.get(); if (!c) continue;
         if (Math.abs(pos.x - c.x) > 9 || Math.abs(pos.z - c.z) > 9) continue; // perf pre-reject
         if (c.hw !== undefined) { // oriented box (car), rot = rotation.y
@@ -392,8 +407,9 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
           if (d < min) { if (d > 1e-4) consider(dx / d, dz / d, min - d, dc.kind, dc); else consider(1, 0, min, dc.kind, dc); }
         }
       }
-      if (!pushed) break;
+      if (!pushed) { converged = true; break; }
     }
+    if (!converged && !mode) resolveCircle(pos, r, ignore, 'buildings'); // P2 building priority
     return hit;
   }
   // Swept move with substeps (no tunneling at Shift speed) + wall slide.
@@ -419,6 +435,7 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
     const columnPts = []; const awningB = facadeKit.materials.awnings.map(bucket);
     const roofPts = [];
     const roadB = bucket(), pathB = bucket(), lineB = bucket(), dashB = bucket();
+    const wetB = bucket(), pudB = bucket(), tactB = bucket(); // sparse opt-ins (roads r2)
     const tileProps = propTiles.get(key) || [];
     // roads first (ribbons)
     for (const ri of rTiles.get(key) || []) {
@@ -428,15 +445,22 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
         const [x1, z1] = pts[i], [x2, z2] = pts[i + 1];
         const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz); if (len < .5) continue;
         const nx = -dz / len, nz = dx / len, y = isPath ? .04 : .02;
+        const uo = hash(x1 * 1.7, z1 * 1.7) * 7, vo = hash(z1 * 2.3, x1 * 2.3) * 5; // per-segment UV offset: breaks asphalt repeat
         quad(b, V3(x1 + nx * w, y, z1 + nz * w), V3(x2 + nx * w, y, z2 + nz * w),
           V3(x2 - nx * w, y, z2 - nz * w), V3(x1 - nx * w, y, z1 - nz * w),
-          V3(0, 1, 0), 0, 0, len / 9, (w * 2) / 9);
+          V3(0, 1, 0), uo, vo, uo + len / 9, vo + (w * 2) / 9);
+        if (!isPath && type !== 'service') // sparse post-rain sheen, merged per tile
+          roadKit.dressSegment({ wet: wetB, puddle: pudB }, { x1, z1, x2, z2, halfW: w }, { wet: true, puddles: true });
         if (!isPath) { // wide paved sidewalks + kerbs both sides (Bintang Walk feel)
           const sw = type === 'secondary' ? 4.6 : 3.1;
           for (const e of [-1, 1]) {
             quad(paveB, V3(x1 + nx * w * e, .07, z1 + nz * w * e), V3(x2 + nx * w * e, .07, z2 + nz * w * e),
               V3(x2 + nx * (w + sw) * e, .07, z2 + nz * (w + sw) * e), V3(x1 + nx * (w + sw) * e, .07, z1 + nz * (w + sw) * e),
               V3(0, 1, 0), 0, 0, len / 4, sw / 4);
+            if (type === 'secondary' && e === 1 && hash(x1, z2) < .6) // tactile guide strip, sparse
+              quad(tactB, V3(x1 + nx * (w + .55), .085, z1 + nz * (w + .55)), V3(x2 + nx * (w + .55), .085, z2 + nz * (w + .55)),
+                V3(x2 + nx * (w + .95), .085, z2 + nz * (w + .95)), V3(x1 + nx * (w + .95), .085, z1 + nz * (w + .95)),
+                V3(0, 1, 0), 0, 0, len / .4, 1);
             quad(kerbB, V3(x1 + nx * w * e, .02, z1 + nz * w * e), V3(x2 + nx * w * e, .02, z2 + nz * w * e),
               V3(x2 + nx * w * e, .1, z2 + nz * w * e), V3(x1 + nx * w * e, .1, z1 + nz * w * e),
               V3(nx * e, 0, nz * e), 0, 0, len * roadKit.KERB_UV_PER_M, 1); // black/white kerb blocks
@@ -529,7 +553,8 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
     shopsB.forEach((b, i) => { const m = bucketMesh(b, M.shops[i]); if (m) g.add(m); });
     awningB.forEach((b, i) => { const m = bucketMesh(b, facadeKit.materials.awnings[i], false); if (m) { m.castShadow = false; g.add(m); } });
     [[roofB, M.roof], [curbB, M.curb], [roadB, M.asphalt], [pathB, M.path], [lineB, M.white], [dashB, M.yellow],
-     [paveB, M.paving], [podiumB, M.podium], [wearB, M.dark], [kerbB, M.kerbBW], [busB, M.busLane]]
+     [paveB, M.paving], [podiumB, M.podium], [wearB, M.dark], [kerbB, M.kerbBW], [busB, M.busLane],
+     [wetB, roadKit.materials.wet], [pudB, roadKit.materials.puddle], [tactB, roadKit.materials.tactile]]
       .forEach(([b, mat]) => { const m = bucketMesh(b, mat, false); if (m) { m.castShadow = false; g.add(m); } });
     if (roofPts.length) { // roof AC boxes + water tanks
       const ac = new THREE.InstancedMesh(new THREE.BoxGeometry(2.6, 1.4, 1.8), M.curb, roofPts.length);
@@ -737,7 +762,9 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
       g.traverse(o => { if (o.geometry) o.geometry.dispose(); });
       group.remove(g); tiles.delete(k);
     }
-    for (const k of want) if (!tiles.has(k)) { const g = buildTile(k); tiles.set(k, g); group.add(g); }
+    for (const k of want) if (!tiles.has(k)) { const g = buildTile(k); tiles.set(k, g); group.add(g);
+      const [tx, tz] = k.split(',').map(Number);
+      light.shadowLOD.register(g, tx * TILE + TILE / 2, tz * TILE + TILE / 2); }
   }
 
   // ---------- traffic lights at real intersections ----------
@@ -815,13 +842,12 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
     const pr = addProp('mrt', x, z, 2.2); gridAdd('p', props.length - 1, x - 4.2, z - 4.2, x + 4.2, z + 4.2);
   }
   // giant digital screens at Bukit Bintang junction + KLCC
-  const ledScreens = [];
   function billboard(x, z, rot, title, sub, c1, c2, w = 26, h = 15, y = 17) {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; group.add(g);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(.5, .7, y, 10), M.metal); pole.position.y = y / 2; g.add(pole);
     const screen = new THREE.Mesh(new THREE.BoxGeometry(w, h, .8),
       facadeKit.ledMaterial(title, sub, title.includes('KLCC') ? 'towers' : title.includes('BUKIT') ? 'sale' : 'skyline'));
-    screen.position.y = y + h / 2; g.add(screen); ledScreens.push(screen.material);
+    screen.position.y = y + h / 2; g.add(screen); light.registerLED(screen.material);
     const pr = addProp('billboard', x, z, .8); gridAdd('p', props.length - 1, x - 2.8, z - 2.8, x + 2.8, z + 2.8);
   }
   billboard(585, 455, -2.35, 'BUKIT BINTANG', 'PAVILION · LOT 10 · FAHRENHEIT 88', '#7c2d12', '#db2777');
@@ -890,57 +916,55 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
     }
   }
   // ---------- elevated KL Monorail along Jalan Sultan Ismail ----------
+  // Curve Y=11 is beam TOP (guideway/station/service datum): soffit 9.45.
   const monoCurve = new THREE.CatmullRomCurve3([
     V3(-330, 11, 520), V3(-140, 11, 330), V3(38, 11, 90), V3(120, 11, -120),
     V3(210, 11, -330), V3(330, 11, -520), V3(470, 11, -640),
   ]);
+  const monoLen = monoCurve.getLength();
+  let monoService = null;
   {
-    const beam = new THREE.Mesh(new THREE.TubeGeometry(monoCurve, 90, 1.4, 6),
-      new THREE.MeshStandardMaterial({ color: 0xb9c0c6, roughness: .7 }));
-    beam.castShadow = true; group.add(beam);
-    const beam2 = new THREE.Mesh(new THREE.TubeGeometry(monoCurve, 90, .5, 6), M.podium);
-    beam2.position.y = -1.15; group.add(beam2);
-    {
-      const pillars = new THREE.InstancedMesh(new THREE.CylinderGeometry(.85, 1.05, 10.4, 12), M.curb, 53);
-      const pm4 = new THREE.Matrix4();
-      for (let i = 0; i <= 52; i++) {
-        const p = monoCurve.getPoint(i / 52);
-        pm4.makeTranslation(p.x, 5.2, p.z); pillars.setMatrixAt(i, pm4);
-        const pr = addProp('monorail-pillar', p.x, p.z, 1.15);
-        gridAdd('p', props.length - 1, p.x - 3.1, p.z - 3.1, p.x + 3.1, p.z + 3.1);
+    const L = createLandmarks(THREE);
+    // Merged guideway (162 meshes total incl. stations/train at QA count):
+    // twin beams, parapet ads, median piers every ~22.5 m.
+    const guideway = L.monorailGuideway({ curve: monoCurve });
+    group.add(guideway);
+    for (const chunk of guideway.children) { // shadow LOD per chunk (own centre)
+      const bb = new THREE.Box3().setFromObject(chunk), c = bb.getCenter(new THREE.Vector3());
+      light.shadowLOD.register(chunk, c.x, c.z);
+    }
+    // Pier colliders from pierPoints. Piers sit on the curve (road median
+    // line); r=1.15 covers the 1.75 m column + plinth, median slab is
+    // low (0.4 m) so no extra circle — cars resolve 'static' around them.
+    for (const pp of guideway.userData.pierPoints) {
+      const pr = addProp('monorail-pillar', pp.x, pp.z, 1.15, pp.rot);
+      gridAdd('p', props.length - 1, pp.x - 3.1, pp.z - 3.1, pp.x + 3.1, pp.z + 3.1);
+    }
+    // Stations ON the curve, rotation.y = atan2(tangent) so platforms
+    // flank the beams and the +X fare-gate/stair entrance faces the
+    // south-east pavement side. MR6 Bukit Bintang SW, MR7 Raja Chulan NE
+    // (curve is stylised; old off-curve station boxes removed).
+    const stationAt = [];
+    for (const [frac, name, code] of [[.30, 'BUKIT BINTANG', 'MR6'], [.62, 'RAJA CHULAN', 'MR7']]) {
+      const at = monoLen * frac, u = at / monoLen;
+      const p = monoCurve.getPointAt(u), tan = monoCurve.getTangentAt(u);
+      const st = L.monorailStation({ name, code, soffit: 9.45 });
+      st.position.set(p.x, 0, p.z);
+      st.rotation.y = Math.atan2(tan.x, tan.z);
+      group.add(st); stationAt.push(at);
+      light.shadowLOD.register(st, p.x, p.z);
+      // concourse/stair footprint colliders (entrance side +X local)
+      const ca = Math.cos(st.rotation.y), sa = Math.sin(st.rotation.y);
+      for (const [lx, lz, rr] of [[0, 0, 5.2], [7.6, 18.6, 2.2], [-7.6, -18.6, 2.2], [7.4, -23.6, 2.0]]) {
+        const wx = p.x + lx * ca + lz * sa, wz = p.z - lx * sa + lz * ca;
+        const pr = addProp('monorail-station', wx, wz, rr, st.rotation.y);
+        gridAdd('p', props.length - 1, wx - rr - 2, wz - rr - 2, wx + rr + 2, wz + rr + 2);
       }
-      pillars.castShadow = true; group.add(pillars);
     }
-    for (let i = 0; i < 22; i++) { // ad-wrap panels on guideway side
-      const p = monoCurve.getPoint(i / 22 + .02), tan = monoCurve.getTangent(i / 22 + .02);
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(.18, 1.5, 9),
-        (M.adPanels || (M.adPanels = [0, 1, 2, 3].map(k => facadeKit.ledMaterial(['KL MONORAIL', 'VISIT KL', 'BUKIT BINTANG', 'KLCC'][k], 'Kuala Lumpur', ['monorail', 'skyline', 'sale', 'towers'][k]))))[i % 4]);
-      panel.position.set(p.x - tan.z * 1.55, p.y - .2, p.z + tan.x * 1.55);
-      panel.rotation.y = Math.atan2(tan.x, tan.z); group.add(panel);
-    }
-    for (const [x, z, rot, name] of [[324, 347, -.8, 'RAJA CHULAN'], [520, 470, -.7, 'BUKIT BINTANG']]) {
-      const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; group.add(g);
-      box(g, 46, 1.2, 11, M.curb, 0, 10.6, 0);
-      box(g, 48, .5, 14, new THREE.MeshStandardMaterial({ color: 0x2e7d6b, roughness: .6 }), 0, 16.4, 0);
-      for (const sx of [-20, -7, 7, 20]) box(g, .7, 5.4, .7, M.metal, sx, 13.6, 4.6);
-      const sign = new THREE.Mesh(new THREE.BoxGeometry(17, 2.6, .3),
-        new THREE.MeshStandardMaterial({ map: signTex([name, 'KL MONORAIL'], '#6e1d5a'), side: THREE.DoubleSide }));
-      sign.position.set(0, 14.6, 5.6); g.add(sign);
-    }
+    // Arc-length service: brakes into MR6/MR7, dwells, ping-pong ends.
+    monoService = L.monorailService({ curve: monoCurve, stopAt: stationAt, startAt: monoLen * .45 });
+    group.add(monoService.group);
   }
-  const monoTrain = new THREE.Group(); group.add(monoTrain);
-  {
-    const bodyM = new THREE.MeshStandardMaterial({ color: 0xe8e8e8, roughness: .35, metalness: .3 });
-    const stripeM = new THREE.MeshStandardMaterial({ color: 0x2e9e6b, roughness: .5 });
-    for (let i = 0; i < 4; i++) {
-      const car = new THREE.Group(); car.position.z = i * 11.4; monoTrain.add(car);
-      box(car, 2.9, 2.7, 10.8, bodyM, 0, 1.9, 0);
-      box(car, 2.94, .7, 10.84, stripeM, 0, 1.15, 0);
-      box(car, 2.7, .95, 10.2, new THREE.MeshStandardMaterial({ color: 0x1c2c38, roughness: .15, metalness: .4 }), 0, 2.55, 0);
-    }
-  }
-  let monoT = .32;
-
   { // hero street props (swarm lane 4): rain trees, cafe, shelter, parked bikes
     const swarmProps = createKLSwarmProps(THREE);
     const placements = [
@@ -972,10 +996,10 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
   const pants = [0x2e3a4a, 0x4a4238, 0x1f1f24, 0x6b7a8a, 0x8a6a4a];
   const trafficKit = createKLTraffic(THREE, { seed });
   function makeNPC() { const n = trafficKit.makeNPC(); n.speed = n.speed || rnd(1.1, 1.9); return n; }
-  function makeCar() { return trafficKit.makeCar(); }
+  function makeCar(opts) { return trafficKit.makeCar(opts); }
   // long drivable polylines = car/NPC routes
   const routes = roads.filter(r => drivable(r[1]) && r[0].length >= 4)
-    .map(r => { let len = 0; for (let i = 0; i + 1 < r[0].length; i++) len += Math.hypot(r[0][i + 1][0] - r[0][i][0], r[0][i + 1][1] - r[0][i][1]); return { pts: r[0], len, name: r[2] || '' }; })
+    .map(r => { let len = 0; for (let i = 0; i + 1 < r[0].length; i++) len += Math.hypot(r[0][i + 1][0] - r[0][i][0], r[0][i + 1][1] - r[0][i][1]); return { pts: r[0], len, name: r[2] || '', halfW: roadWidth(r[1]) / 2 }; }) // P3 halfW
     .filter(r => r.len > 120).sort((a, b) => Math.min(...a.pts.map(p=>Math.hypot(p[0]-27,p[1]-9))) - Math.min(...b.pts.map(p=>Math.hypot(p[0]-27,p[1]-9)))).slice(0, 60);
   function routePoint(route, d) { // d metres along polyline -> pos + heading
     d = ((d % route.len) + route.len) % route.len;
@@ -1017,12 +1041,20 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
     group.add(c.g); cars.push(c);
   }
   const parked = [];
+  const parkedRoutes = routes.filter(r => r.halfW > 6); // P3: offset 5.4 needs wide road
   for (let i = 0; i < 16 && routes.length; i++) {
-    const c = makeCar(), r = routes[(i * 5 + 2) % routes.length], p = routePoint(r, routeDNear(r, 27, 9) + 18 + i * 22);
+    const c = makeCar({ detail: 'low' }), r = (parkedRoutes.length ? parkedRoutes : routes)[(i * 5 + 2) % (parkedRoutes.length || routes.length)], p = routePoint(r, routeDNear(r, 27, 9) + 18 + i * 22);
     c.g.position.set(p.x - p.dz * 5.4, .02, p.z + p.dx * 5.4);
     c.g.rotation.y = Math.atan2(p.dx, p.dz); group.add(c.g); parked.push(c);
   }
 
+  for (const e of [...npcs, ...cars, ...parked, ...bikes])
+    light.shadowLOD.register(e.g, e.g.position.x, e.g.position.z);
+  for (const e of [...cars, ...parked, ...bikes]) { // contact blob grounds vehicles outside shadow box
+    const blob = klContactShadow(THREE, { radius: 1, opacity: .26 });
+    blob.scale.set((e.dims?.hw ?? .5) + .35, (e.dims?.hl ?? 1.1) + .35, 1);
+    blob.position.y = .03; e.g.add(blob);
+  }
   for (const c of cars) { const dc = { kind: 'car', ref: c, get: () => ({ x: c.g.position.x, z: c.g.position.z, rot: c.g.rotation.y, hw: c.dims ? c.dims.hw : .98, hl: c.dims ? c.dims.hl : 2.3 }) }; c.collider = dc; dynColliders.push(dc); }
   for (const c of parked) dynColliders.push({ kind: 'parked-car', ref: c, get: () => ({ x: c.g.position.x, z: c.g.position.z, rot: c.g.rotation.y, hw: c.dims ? c.dims.hw : .98, hl: c.dims ? c.dims.hl : 2.3 }) });
   for (const n of npcs) { n.avoid = 0; n.avoidDir = 1;
@@ -1030,6 +1062,59 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
     n.collider = dc; dynColliders.push(dc); }
   for (const b of bikes) dynColliders.push({ kind: 'motorbike', ref: b, get: () => ({ x: b.g.position.x, z: b.g.position.z, rot: b.g.rotation.y, hw: .42, hl: 1.05 }) });
 
+  // ---- mandi density: instanced grass tufts around near-spawn trees/planters
+  {
+    const spots = props.filter(pr => !pr.ghost && (pr.kind === 'tree' || pr.kind === 'planter' || pr.kind === 'hedge')
+      && Math.hypot(pr.x - 27, pr.z - 9) < 190);
+    const N = Math.min(420, spots.length * 6);
+    if (N) {
+      const grass = new THREE.InstancedMesh(new THREE.ConeGeometry(.09, .42, 5),
+        new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), N);
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), col = new THREE.Color();
+      for (let i = 0; i < N; i++) {
+        const pr = spots[i % spots.length], a = hash(pr.x + i, pr.z) * 6.28, rr = .7 + hash(pr.z, pr.x + i) * 1.5;
+        eu.set((hash(i, pr.x) - .5) * .5, a, (hash(i, pr.z) - .5) * .5); q.setFromEuler(eu);
+        const sc = .7 + hash(pr.x * i + 1, pr.z) * .9;
+        m4.compose(V3(pr.x + Math.cos(a) * rr, .24 * sc, pr.z + Math.sin(a) * rr), q, V3(sc, sc, sc));
+        grass.setMatrixAt(i, m4);
+        col.setHSL(.3 + hash(i, pr.z) * .04, .45, .15 + hash(pr.x, i) * .08); grass.setColorAt(i, col);
+      }
+      grass.receiveShadow = true; group.add(grass);
+    }
+  }
+  // ---- animated drain water (fresnel glint + foam streaks, own shader)
+  const waterMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
+    fragmentShader: `varying vec2 vUv; varying vec3 vW; uniform float uTime;
+      void main(){
+        vec3 V = normalize(cameraPosition - vW);
+        float fres = pow(1. - max(V.y, 0.), 2.2);
+        float flow = sin((vUv.y * 46. - uTime * 1.6) + sin(vUv.x * 22.) * 1.4) * .5 + .5;
+        float foam = smoothstep(.82, .98, flow) * smoothstep(.0, .18, vUv.x) * smoothstep(1., .82, vUv.x);
+        vec3 col = mix(vec3(.16,.30,.34), vec3(.75,.86,.88), fres * .85);
+        col += vec3(1.,.92,.75) * pow(flow, 6.) * .35; // sun glint streaks
+        col = mix(col, vec3(.95,.97,.95), foam * .7);
+        gl_FragColor = vec4(col, .82);
+      }`,
+  });
+  for (const [x, z, rot, len] of [[22, 15.3, .9, 64], [552, 470, -.7, 52]]) {
+    const drain = new THREE.Mesh(new THREE.PlaneGeometry(1.15, len), waterMat);
+    drain.rotation.set(-Math.PI / 2, 0, rot); drain.position.set(x, .09, z);
+    drain.renderOrder = 2; group.add(drain);
+  }
+  // ---- drifting leaves/dust particles around the rider (light, capped)
+  const leafN = 220, leafPos = new Float32Array(leafN * 3), leafSeed = new Float32Array(leafN);
+  for (let i = 0; i < leafN; i++) {
+    leafPos.set([(hash(i, 1) - .5) * 90, hash(i, 2) * 9 + .4, (hash(i, 3) - .5) * 90], i * 3);
+    leafSeed[i] = hash(i, 4) * 6.28;
+  }
+  const leafGeo = new THREE.BufferGeometry();
+  leafGeo.setAttribute('position', new THREE.BufferAttribute(leafPos, 3));
+  const leaves = new THREE.Points(leafGeo, new THREE.PointsMaterial({
+    color: 0xd8e6a8, size: .14, transparent: true, opacity: .75, depthWrite: false }));
+  leaves.frustumCulled = false; group.add(leaves);
   function nearestStreet(x, z) {
     let best = '', bd = 1e9;
     for (const r of roads) { if (!r[2] || !drivable(r[1])) continue;
@@ -1039,19 +1124,21 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
   let time = 0;
   function update(dt, player) {
     time += dt; stream(player.x, player.z);
-    sky.position.set(player.x, 0, player.z); clouds.position.set(player.x * .92, 0, player.z * .92);
-    clouds.children.forEach((c, i) => { c.position.x += dt * (1 + i % 3 * .4); if (c.position.x > 560) c.position.x = -560; });
-    sun.position.set(player.x + 110, 140, player.z + 70); sun.target.position.set(player.x, 0, player.z);
+    light.update(dt, player); // sky/sun texel-snap/LED/shadowLOD/governor
+    if (time - (update._sr || 0) > 2) { update._sr = time; // moving casters: refresh LOD centres
+      for (const e of [...npcs, ...cars, ...parked, ...bikes])
+        light.shadowLOD.register(e.g, e.g.position.x, e.g.position.z);
+    }
     for (const L of lights) {
       const ph = (time + L.off) % 9, on = ph < 4 ? 2 : ph < 5 ? 1 : 0; L.state = on;
       L.lamps.forEach((m, i) => m.material.emissiveIntensity = i === on ? 2.4 : .04);
     }
-    for (const e of [...npcs, ...cars, ...bikes, ...parked])
-      e.g.visible = Math.hypot(e.g.position.x - player.x, e.g.position.z - player.z) < 300;
+    trafficKit.cullByDistance([...npcs, ...cars, ...bikes, ...parked], player);
     for (const n of npcs) {
       n.d += dt * n.speed * n.dir;
       const p = routePoint(n.route, n.d);
-      let nx2 = p.x - p.dz * 5.6 * n.side, nz2 = p.z + p.dx * 5.6 * n.side;
+      const off = (n.route.halfW ?? 5) + 1.6; // P3 route-width-aware pavement offset
+      let nx2 = p.x - p.dz * off * n.side, nz2 = p.z + p.dx * off * n.side;
       const pdx = nx2 - player.x, pdz = nz2 - player.z, pd = Math.hypot(pdx, pdz);
       if (pd < 3.2 && pd > .01) { n.avoid = Math.min(1.6, n.avoid + dt * 3.2); n.avoidDir = (pdx * -p.dz + pdz * p.dx) >= 0 ? 1 : -1; }
       else n.avoid = Math.max(0, n.avoid - dt * 1.4);
@@ -1060,10 +1147,7 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
       resolveCircle(np, .38, n.collider); // never clip buildings/props/cars
       n.g.position.set(np.x, .06, np.z);
       n.g.rotation.y = Math.atan2(p.dx * n.dir, p.dz * n.dir);
-      const sw = Math.sin(time * 5.4 * n.speed + n.phase);
-      n.legL.rotation.x = sw * .62; n.legR.rotation.x = -sw * .62;
-      n.armL.rotation.x = -sw * .5; n.armR.rotation.x = sw * .5;
-      n.hips.position.y = .96 + Math.abs(Math.cos(time * 5.4 * n.speed + n.phase)) * .035;
+      trafficKit.animateNPC(n, time); // hold-aware walk cycle (umbrella/phone/bags)
     }
     for (const c of cars) {
       const p = routePoint(c.route, c.d);
@@ -1074,7 +1158,8 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
         if (ahead > 4 && ahead < 26 && side < 14 && L.state === 0) target = 0;
       }
       { // brake for rider / NPC / car ahead in lane
-        const cxp = p.x - p.dz * 3.1, czp = p.z + p.dx * 3.1;
+        const lane = Math.min(3.1, Math.max(1.4, (c.route.halfW ?? 6.5) - 1.15)); // P3
+        const cxp = p.x - p.dz * lane, czp = p.z + p.dx * lane;
         const check = (ox, oz, range, width) => {
           const ahead = (ox - cxp) * p.dx + (oz - czp) * p.dz;
           const side = Math.abs((ox - cxp) * -p.dz + (oz - czp) * p.dx);
@@ -1090,12 +1175,24 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
       if (trafficKit.setBrakeLights) trafficKit.setBrakeLights(c, target < c.v - .5);
       c.d += dt * c.v;
       const q = routePoint(c.route, c.d);
-      const cp = { x: q.x - q.dz * 3.1, z: q.z + q.dx * 3.1 };
-      for (const off of [-1.7, 0, 1.7]) { // front/centre/rear: corners stay out of buildings
-        const tp = { x: cp.x + q.dx * off, z: cp.z + q.dz * off };
-        const ox = tp.x, oz = tp.z;
-        resolveCircle(tp, .95, c.collider);
-        cp.x += tp.x - ox; cp.z += tp.z - oz;
+      const lane2 = Math.min(3.1, Math.max(1.4, (c.route.halfW ?? 6.5) - 1.15));
+      const cp = { x: q.x - q.dz * lane2, z: q.z + q.dx * lane2 };
+      { // P4 corner coverage from real dims + static-only resolve
+        const hw = c.dims?.hw ?? .98, hl = c.dims?.hl ?? 2.3;
+        const rr = Math.hypot(hw, .6), span = Math.max(0, hl - .6);
+        const nOff = Math.max(3, Math.ceil(span * 2 / 1.7) + 1); // car 3, lorry 5, bus 7
+        for (let pass = 0; pass < 2; pass++) {
+          let moved = false;
+          for (let i = 0; i < nOff; i++) {
+            const off = -span + 2 * span * i / (nOff - 1);
+            const tp = { x: cp.x + q.dx * off, z: cp.z + q.dz * off };
+            const ox = tp.x, oz = tp.z;
+            resolveCircle(tp, rr, c.collider, 'static');
+            if (tp.x !== ox || tp.z !== oz) moved = true;
+            cp.x += tp.x - ox; cp.z += tp.z - oz;
+          }
+          if (!moved) break;
+        }
       }
       c.g.position.set(cp.x, .02, cp.z); // left-hand traffic lane
       c.g.rotation.y = Math.atan2(q.dx, q.dz);
@@ -1113,14 +1210,21 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
       const weave = Math.sin(time * .7 + b.d * .02) * 1.1;
       b.g.position.set(q.x - q.dz * (1.6 + weave), .02, q.z + q.dx * (1.6 + weave));
       b.g.rotation.y = Math.atan2(q.dx, q.dz);
-      b.g.rotation.z = Math.sin(time * .7 + b.d * .02) * .06;
+      trafficKit.animateMotorcycle(b, { dt, speed: b.v, lean: trafficKit.filterLean(time, b.d * .02), time });
     }
-    ledScreens.forEach((m, i) => { m.emissiveIntensity = .48 + Math.sin(time * 1.6 + i * 2.1) * .16; });
-    monoT = (monoT + dt * .0045) % 1;
-    {
-      const p = monoCurve.getPoint(monoT), tan = monoCurve.getTangent(monoT);
-      monoTrain.position.set(p.x, p.y + .55, p.z);
-      monoTrain.rotation.y = Math.atan2(tan.x, tan.z) + Math.PI;
+    if (monoService) monoService.update(dt); // arc-length stops/dwell/reverse
+    waterMat.uniforms.uTime.value = time;
+    { // leaves drift + wrap around rider
+      const a = leafGeo.attributes.position.array;
+      for (let i = 0; i < leafN; i++) {
+        a[i * 3] += dt * (1.1 + Math.sin(time + leafSeed[i]) * .5);
+        a[i * 3 + 1] += dt * Math.sin(time * 1.7 + leafSeed[i]) * .35;
+        a[i * 3 + 2] += dt * .55;
+        if (a[i * 3] - player.x > 45) a[i * 3] -= 90; if (a[i * 3] - player.x < -45) a[i * 3] += 90;
+        if (a[i * 3 + 2] - player.z > 45) a[i * 3 + 2] -= 90; if (a[i * 3 + 2] - player.z < -45) a[i * 3 + 2] += 90;
+        if (a[i * 3 + 1] < .25) a[i * 3 + 1] = 8.5; if (a[i * 3 + 1] > 10) a[i * 3 + 1] = .5;
+      }
+      leafGeo.attributes.position.needsUpdate = true;
     }
   }
   stream(0, 0);
@@ -1128,6 +1232,7 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26 } = {}) {
     group, update, nearestStreet, roads, buildings,
     spawn: { x: 27, z: 9, heading: 0.9, street: 'Jalan Sultan Ismail' },
     moveWithCollision, resolveCircle, props, npcs, cars, parked, bikes, lights,
+    lighting: light, quality, monorail: monoService,
     stats: () => ({ tiles: tiles.size, buildings: buildings.length, roads: roads.length, npcs: npcs.length, cars: cars.length, lights: lights.length, props: props.length, colliders: dynColliders.length }),
   };
 }

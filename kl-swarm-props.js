@@ -1,9 +1,15 @@
-// kl-swarm-props.js — SWARM LANE 4/7 NATURE+PROPS (KL Street View dressing)
-// Mature rain trees (broad umbrella canopy, dappled shade), KLCC/Pavilion
-// palms, hedge planters + low fencing, curved-roof bus shelter with blue
-// seats, red-band bollards + sagging chains, yellow hydrant, parked
-// kapchai motorcycle / e-scooter, mamak cafe table + umbrella, crate
-// stacks, plus cones / bins / benches / lamps / potted plants / stools.
+// kl-swarm-props.js — SWARM LANE 4 TREES/PROPS, ROUND 2 (KL Street View)
+// Rain trees: forked primary stems -> secondary limbs -> twigs under a
+// layered, gapped umbrella canopy (dark underside / mid ring / flat top /
+// sunlit dapple). Palms: 3 frond tiers + spear leaf, ringed bent trunk.
+// Hedge planters (double-row trimmed hedge, flowers, fencing), bus
+// shelter (ribbed curved roof, fascia, mullions, timetable), bollards +
+// sagging chains, kapchai (helmet, basket, disc, two-tier seat), mamak
+// cafe set (scalloped valance umbrella), crate stacks (labels, bottles,
+// side stack), plus hydrant / e-scooter / cones / bins / benches / lamps.
+// Perf: shared geo/material caches (quantised tube geo, seeded-colour
+// material cache), small detail castShadow=false, detail:'low' tiers
+// keep the same silhouette with ~half the meshes for hero placement.
 //
 // INTEGRATION (no main-file edits made by this lane):
 //   import { createKLSwarmProps, PROP_COLLIDERS } from './kl-swarm-props.js';
@@ -24,24 +30,28 @@
 // Standalone helpers rainTree(THREE, opts) etc. are also exported.
 // Units are metres, forward is +X for vehicles, shelters face +Z.
 
+// Collider metadata: radius/height are the blocking circle(s); shape
+// says how userData.colliders lays them out; shadeRadius (trees only)
+// is the overhead canopy footprint — visual/shade use, NOT blocking.
+// Builders also stamp userData.height (approx overall) + shadeRadius.
 export const PROP_COLLIDERS = {
-  rainTree:          { radius: 0.55, height: 3.2, note: 'trunk only; canopy is overhead shade' },
-  palm:              { radius: 0.35, height: 3.0, note: 'trunk only' },
-  hedgePlanter:      { radius: 0.85, height: 1.05, note: '3 circles along length (default 4.6 m)' },
-  busShelter:        { radius: 1.05, height: 2.7, note: '3 circles along length (default 4.8 m)' },
-  bollardChain:      { radius: 0.20, height: 0.9, note: 'one circle per bollard' },
-  bollard:           { radius: 0.20, height: 0.9 },
-  hydrant:           { radius: 0.32, height: 0.85 },
-  parkedMotorcycle:  { radius: 0.55, height: 1.25, note: '2 circles, front/rear wheel' },
-  parkedEscooter:    { radius: 0.35, height: 1.15, note: '2 circles along deck' },
-  cafeTableUmbrella: { radius: 1.15, height: 2.5, note: 'table + chairs footprint' },
-  crateStack:        { radius: 0.55, height: 1.5 },
-  trafficCone:       { radius: 0.28, height: 0.75 },
-  litterBin:         { radius: 0.38, height: 0.85 },
-  bench:             { radius: 0.65, height: 0.9, note: '2 circles along seat' },
-  streetLamp:        { radius: 0.28, height: 3.0 },
-  pottedPlant:       { radius: 0.42, height: 1.1 },
-  plasticStool:      { radius: 0.30, height: 0.5 },
+  rainTree:          { radius: 0.55, height: 3.2, shape: 'circle', shadeRadius: 5.4, note: 'trunk+planter only; canopy overhead' },
+  palm:              { radius: 0.35, height: 3.0, shape: 'circle', shadeRadius: 2.6, note: 'trunk only; fronds overhead' },
+  hedgePlanter:      { radius: 0.85, height: 1.05, shape: 'multi-circle', note: 'circles along length cover planter+fence line' },
+  busShelter:        { radius: 1.05, height: 2.7, shape: 'multi-circle', note: '3 circles along length + BAS pole circle' },
+  bollardChain:      { radius: 0.20, height: 0.9, shape: 'multi-circle', note: 'one circle per bollard; chain is visual' },
+  bollard:           { radius: 0.20, height: 0.9, shape: 'circle' },
+  hydrant:           { radius: 0.32, height: 0.85, shape: 'circle' },
+  parkedMotorcycle:  { radius: 0.55, height: 1.25, shape: 'multi-circle', note: '2 circles, front/rear wheel' },
+  parkedEscooter:    { radius: 0.35, height: 1.15, shape: 'multi-circle', note: '2 circles along deck' },
+  cafeTableUmbrella: { radius: 1.15, height: 2.5, shape: 'circle', note: 'table + chairs footprint; umbrella overhead' },
+  crateStack:        { radius: 0.55, height: 1.5, shape: 'multi-circle', note: 'main stack + side stack/cardboard circles' },
+  trafficCone:       { radius: 0.28, height: 0.75, shape: 'circle' },
+  litterBin:         { radius: 0.38, height: 0.85, shape: 'circle' },
+  bench:             { radius: 0.65, height: 0.9, shape: 'multi-circle', note: '2 circles along seat' },
+  streetLamp:        { radius: 0.28, height: 3.0, shape: 'circle' },
+  pottedPlant:       { radius: 0.42, height: 1.1, shape: 'circle' },
+  plasticStool:      { radius: 0.30, height: 0.5, shape: 'circle' },
 };
 
 const _cache = new WeakMap();
@@ -83,18 +93,43 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
     for (let i = 0; i < 26; i++) g.fillRect((i * 41) % w, h - 8 - (i % 6) * 7, 9, 5);
     g.globalAlpha = 1;
   });
-  if (barkTex) { barkTex.wrapS = barkTex.wrapT = THREE.RepeatWrapping; }
+  if (barkTex) { barkTex.wrapS = barkTex.wrapT = THREE.RepeatWrapping; barkTex.repeat.set(2, 2); }
+  // near-white leaf speckle: multiplies the flat-shaded leaf colours so
+  // canopy blobs read as foliage clumps, not smooth plastic lumps.
+  const leafTex = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#e8e8e0'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 520; i++) {
+      const x = hash(i, 3, 7) * w, y = hash(5, i, 11) * h, s = 3 + hash(i, i, 1) * 6;
+      g.fillStyle = ['#b9c4a8', '#8fa37c', '#d4dcc4', '#6f8560', '#f2f4e4'][i % 5];
+      g.globalAlpha = 0.55 + (i % 4) * 0.12;
+      g.beginPath(); g.ellipse(x, y, s, s * 0.45, hash(i, 9, 2) * 3.1, 0, 7); g.fill();
+    }
+    g.globalAlpha = 1;
+  });
+  if (leafTex) { leafTex.wrapS = leafTex.wrapT = THREE.RepeatWrapping; leafTex.repeat.set(3, 3); }
+  const timetableTex = canvasTex(128, 170, (g, w, h) => {
+    g.fillStyle = '#f4f1e6'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#14532d'; g.fillRect(0, 0, w, 34);
+    g.fillStyle = '#fff'; g.font = 'bold 17px sans-serif'; g.textAlign = 'center';
+    g.fillText('JADUAL BAS', w / 2, 23);
+    for (let r = 0; r < 9; r++) {
+      g.fillStyle = r % 2 ? '#e3ddca' : '#f4f1e6'; g.fillRect(6, 42 + r * 14, w - 12, 12);
+      g.fillStyle = '#3c4247'; g.font = 'bold 10px sans-serif'; g.textAlign = 'left';
+      g.fillText(['T780', '300', 'U22', 'T788', '400', 'U64', 'T781', '303', 'U28'][r], 10, 52 + r * 14);
+      g.font = '10px sans-serif'; g.fillText('KL SENTRAL · PAVILION', 44, 52 + r * 14);
+    }
+  });
   const frondTex = canvasTex(256, 256, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     g.strokeStyle = '#4a6b2f'; g.lineWidth = 5;
     g.beginPath(); g.moveTo(w / 2, h); g.lineTo(w / 2, 4); g.stroke();
-    for (let i = 0; i < 34; i++) {
-      const t = i / 34, y = h - t * (h - 14), len = (1 - t * 0.6) * w * 0.5;
+    for (let i = 0; i < 52; i++) {
+      const t = i / 52, y = h - t * (h - 10), len = (1 - t * 0.55) * w * 0.52;
       for (const dir of [-1, 1]) {
-        g.strokeStyle = ['#3f7d34', '#4c8a3a', '#356b2b', '#5a9a42'][i % 4];
-        g.lineWidth = 7.5 - t * 3.5;
+        g.strokeStyle = ['#3f7d34', '#4c8a3a', '#356b2b', '#5a9a42', '#2e5c26'][i % 5];
+        g.lineWidth = 6.5 - t * 3;
         g.beginPath(); g.moveTo(w / 2, y);
-        g.quadraticCurveTo(w / 2 + dir * len * 0.6, y - len * 0.34, w / 2 + dir * len, y - len * 0.16);
+        g.quadraticCurveTo(w / 2 + dir * len * 0.55, y - len * 0.4, w / 2 + dir * len, y - len * 0.2);
         g.stroke();
       }
     }
@@ -126,15 +161,25 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
 
   // ---- shared materials ---------------------------------------------------
   const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...o });
+  // seeded-colour materials are cached so scatter() repeats share them
+  const _colCache = new Map();
+  const colored = (color, roughness = 0.55, metalness = 0) => {
+    const k = `${color},${roughness},${metalness}`;
+    if (!_colCache.has(k)) _colCache.set(k, std(color, { roughness, metalness }));
+    return _colCache.get(k);
+  };
   const M = {
     bark: std(0xe2d2ba, { map: barkTex || null, roughness: 1 }),
     trunkDark: std(0x4c3a2a, { roughness: 1 }),
     palmTrunk: std(0x8d7a5e, { roughness: 1 }),
     leaf: [0x2a5524, 0x33632b, 0x3d7231, 0x4a8138, 0x5c9440].map(c =>
-      std(c, { roughness: 1, flatShading: true })),
-    leafDark: std(0x24491f, { roughness: 1, flatShading: true }),
-    hedge: std(0x35632c, { roughness: 1, flatShading: true }),
-    hedgeLight: std(0x4d8438, { roughness: 1, flatShading: true }),
+      std(c, { map: leafTex || null, roughness: 1, flatShading: true })),
+    leafDark: std(0x24491f, { map: leafTex || null, roughness: 1, flatShading: true }),
+    leafPale: std(0x7fae52, { map: leafTex || null, roughness: 1, flatShading: true }),
+    flowerPink: std(0xd45d8a, { roughness: 1, flatShading: true }),
+    flowerWhite: std(0xf2ead2, { roughness: 1, flatShading: true }),
+    hedge: std(0x35632c, { map: leafTex || null, roughness: 1, flatShading: true }),
+    hedgeLight: std(0x4d8438, { map: leafTex || null, roughness: 1, flatShading: true }),
     frond: std(0xffffff, { map: frondTex || null, alphaTest: frondTex ? 0.35 : 0,
       side: THREE.DoubleSide, roughness: 1, color: frondTex ? 0xffffff : 0x3f7d34 }),
     frondDead: std(0x7d6438, { side: THREE.DoubleSide, roughness: 1 }),
@@ -159,6 +204,9 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
     coneOrange: std(0xe8641c, { roughness: 0.75 }),
     binGreen: std(0x2e5c46, { roughness: 0.7, metalness: 0.25 }),
     lampHead: std(0xfff2cc, { emissive: 0x776633, emissiveIntensity: 0.7 }),
+    amber: std(0xe8861c, { emissive: 0x7a3c00, emissiveIntensity: 0.55, roughness: 0.4 }),
+    reflective: std(0xf6f4ec, { emissive: 0x55554c, emissiveIntensity: 0.5, roughness: 0.35 }),
+    timetable: std(0xffffff, { map: timetableTex || null, roughness: 0.6 }),
     poster: std(0xffffff, { map: posterTex || null, roughness: 0.6 }),
     basSign: std(0xffffff, { map: basTex || null, roughness: 0.6 }),
     umbrella: std(0xffffff, { map: umbrellaTex || null, roughness: 0.85, side: THREE.DoubleSide }),
@@ -192,7 +240,10 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
   function tube(p, a, b, r0, r1, mat, seg = 7) {
     _dir.subVectors(b, a);
     const len = _dir.length();
-    const m = mesh(p, new THREE.CylinderGeometry(r1, r0, len, seg), mat);
+    // quantised cache: near-identical branches/rails share one geometry
+    const q = v => Math.round(v * 40) / 40;
+    const m = mesh(p, cached(`t${q(r1)},${q(r0)},${q(len)},${seg}`,
+      () => new THREE.CylinderGeometry(r1, r0, len, seg)), mat);
     _mid.addVectors(a, b).multiplyScalar(0.5); m.position.copy(_mid);
     m.quaternion.setFromUnitVectors(_up, _dir.normalize());
     return m;
@@ -211,21 +262,23 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
       g.computeVertexNormals(); return g;
     });
   }
-  function blob(p, mat, x, y, z, sx, sy, sz, variant, ry = 0) {
+  function blob(p, mat, x, y, z, sx, sy, sz, variant, ry = 0, shadow = true) {
     const m = mesh(p, blobGeo(variant), mat, x, y, z);
-    m.scale.set(sx, sy, sz); m.rotation.y = ry; return m;
+    m.scale.set(sx, sy, sz); m.rotation.y = ry; m.castShadow = shadows && shadow;
+    return m;
   }
   // bent, drooping palm frond plane (alpha leaflets), origin at crown,
   // extends +Y then droops toward +Z; caller rotates around Y / tilts.
   function frondGeo() {
     return cached('frond', () => {
-      const g = new THREE.PlaneGeometry(1.55, 3.9, 1, 10);
+      const g = new THREE.PlaneGeometry(1.9, 4.1, 4, 10);
       const pos = g.attributes.position;
       for (let i = 0; i < pos.count; i++) {
-        const y = pos.getY(i) + 1.95, t = y / 3.9;
-        pos.setY(i, y * (1 - 0.34 * t * t));
-        pos.setZ(i, 1.55 * t * t);
-        pos.setX(i, pos.getX(i) * (1 - 0.55 * t));
+        const y = pos.getY(i) + 2.05, t = y / 4.1, x = pos.getX(i);
+        pos.setY(i, y * (1 - 0.38 * t * t));
+        // droop + V-fold (leaflets angle down from the midrib)
+        pos.setZ(i, 1.85 * t * t + Math.abs(x) * 0.42 * (1 - t * 0.4));
+        pos.setX(i, x * (1 - 0.5 * t));
       }
       g.computeVertexNormals(); return g;
     });
@@ -237,7 +290,8 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
     g.name = `kl-prop-${kind}`;
     const meta = PROP_COLLIDERS[kind] || { radius: 0.5, height: 1 };
     g.userData = {
-      kind, colliderRadius: meta.radius,
+      kind, colliderRadius: meta.radius, shape: meta.shape || 'circle',
+      height: meta.height, shadeRadius: meta.shadeRadius || 0,
       colliders: [{ x: 0, z: 0, r: meta.radius, height: meta.height }],
     };
     const { x = 0, z = 0, y = 0, rotY = 0, scale = 1, parent = null } = opts;
@@ -259,69 +313,103 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
   function rainTree(opts = {}) {
     const g = begin('rainTree', opts);
     const rnd = rng(opts.seed ?? 1);
+    const low = opts.detail === 'low';
     const H = opts.height ?? rnd(8.6, 11);          // overall height
-    const trunkH = H * 0.42, lean = rnd(-0.05, 0.05);
-    // planter ring + soil pit + fallen-leaf litter disc
+    const R = opts.canopyRadius ?? rnd(4.6, 6.2);
+    const trunkH = H * 0.4, lean = rnd(-0.05, 0.05);
+    g.userData.height = H; g.userData.shadeRadius = R;
+    // planter ring + soil pit + leaf-litter patches + grass tufts
     cyl(g, 1.05, 1.15, 0.34, M.concrete, 0, 0.17, 0, 18);
     cyl(g, 0.95, 0.95, 0.06, M.soil, 0, 0.35, 0, 18);
-    const litter = cyl(g, 1.7, 1.8, 0.03, std(0x6b5a34, { roughness: 1 }), 0, 0.015, 0, 18);
-    litter.castShadow = false;
-    // trunk: two stacked tapers with slight lean, buttress roots
-    const trunk = cyl(g, 0.34, 0.52, trunkH, M.bark, lean * trunkH * 0.5, trunkH / 2 + 0.3, 0, 11);
+    for (let i = 0; i < (low ? 2 : 4); i++) {
+      const a = rnd(Math.PI * 2), rr = rnd(1.15, 1.75);
+      const lit = cyl(g, rnd(0.4, 0.7), rnd(0.45, 0.75), 0.025,
+        colored([0x6b5a34, 0x7d6a3a, 0x5c6b34][i % 3], 1),
+        Math.cos(a) * rr, 0.013, Math.sin(a) * rr, 10);
+      lit.castShadow = false;
+    }
+    for (let i = 0; i < (low ? 3 : 6); i++) { // grass/shrub tufts at ring
+      const a = i / 6 * Math.PI * 2 + rnd(0.6), s = rnd(0.16, 0.28);
+      blob(g, M.leaf[2 + (i % 3)], Math.cos(a) * 0.82, 0.46, Math.sin(a) * 0.82,
+        s, s * 0.8, s, i % 5, rnd(3), false);
+    }
+    // trunk: flared base taper + upper taper, buttress roots as ground tubes
+    const trunk = cyl(g, 0.36, 0.58, trunkH, M.bark, lean * trunkH * 0.5, trunkH / 2 + 0.28, 0, 11);
     trunk.rotation.z = lean;
+    cyl(g, 0.52, 0.72, 0.55, M.bark, 0, 0.5, 0, 11);           // root flare
     for (let i = 0; i < 6; i++) {
       const a = i / 6 * Math.PI * 2 + rnd(0.4);
-      const root = box(g, 0.85, 0.75, 0.13, M.bark, Math.cos(a) * 0.5, 0.5, Math.sin(a) * 0.5, -a);
-      root.rotation.z = Math.cos(a) * 0.5; root.rotation.x = -Math.sin(a) * 0.5;
+      tube(g, V(Math.cos(a) * 0.18, 0.95, Math.sin(a) * 0.18),
+        V(Math.cos(a) * rnd(0.95, 1.25), 0.34, Math.sin(a) * rnd(0.95, 1.25)),
+        0.17, 0.05, M.bark, 7);                                 // buttress root
     }
-    const crownY = trunkH + 0.3, topX = lean * trunkH;
-    // main limbs radiating up/out to the umbrella rim + secondary twigs
-    const limbs = 6 + Math.floor(rnd(3));
+    const forkY = trunkH + 0.28, topX = lean * trunkH;
+    const fork = V(topX, forkY, 0);
+    sph(g, 0.42, M.bark, topX, forkY, 0, 1, 0.8, 1);            // fork collar
+    // epiphyte fern clumps sitting in the fork (very KL rain tree)
+    for (let i = 0; i < (low ? 2 : 4); i++) {
+      const a = rnd(Math.PI * 2), s = rnd(0.22, 0.36);
+      blob(g, M.leafPale, topX + Math.cos(a) * 0.38, forkY + 0.28, Math.sin(a) * 0.38,
+        s, s * 0.6, s, i % 5, rnd(3), false);
+    }
+    // branching: 3 primary stems fork, each splits into 2 secondary
+    // limbs, each ending in twigs — visible under the canopy rim.
     const rimPts = [];
-    for (let i = 0; i < limbs; i++) {
-      const a = i / limbs * Math.PI * 2 + rnd(0.5);
-      const reach = rnd(2.6, 4.1), endY = H * rnd(0.72, 0.86);
-      const mid = V(topX + Math.cos(a) * reach * 0.45, crownY + (endY - crownY) * 0.55, Math.sin(a) * reach * 0.45);
-      const end = V(topX + Math.cos(a) * reach, endY, Math.sin(a) * reach);
-      tube(g, V(topX, crownY - 0.2, 0), mid, 0.24, 0.14, M.bark, 8);
-      tube(g, mid, end, 0.14, 0.06, M.trunkDark, 7);
-      rimPts.push(end);
-      for (let k = 0; k < (opts.detail === 'low' ? 0 : 2); k++) { // twigs
-        const ta = a + rnd(-0.7, 0.7);
-        tube(g, end, V(end.x + Math.cos(ta) * rnd(0.8, 1.5), end.y + rnd(0.3, 0.8),
-          end.z + Math.sin(ta) * rnd(0.8, 1.5)), 0.05, 0.02, M.trunkDark, 5);
+    const primaries = low ? 3 : 4;
+    for (let i = 0; i < primaries; i++) {
+      const a = i / primaries * Math.PI * 2 + rnd(0.7);
+      const midR = R * rnd(0.3, 0.42), midY = forkY + (H * 0.78 - forkY) * 0.55;
+      const mid = V(topX + Math.cos(a) * midR, midY, Math.sin(a) * midR);
+      tube(g, fork, mid, 0.27, 0.16, M.bark, 8);
+      if (!low) sph(g, 0.17, M.bark, mid.x, mid.y, mid.z, 1, 0.85, 1); // branch collar
+      for (let k = 0; k < 2; k++) {
+        const la = a + (k ? 1 : -1) * rnd(0.35, 0.65);
+        const reach = R * rnd(0.68, 0.92), endY = H * rnd(0.76, 0.88);
+        const elbow = V(mid.x + Math.cos(la) * reach * 0.38,
+          mid.y + (endY - mid.y) * 0.5, mid.z + Math.sin(la) * reach * 0.38);
+        const end = V(topX + Math.cos(la) * reach, endY, Math.sin(la) * reach);
+        tube(g, mid, elbow, 0.15, 0.09, M.bark, 7);
+        tube(g, elbow, end, 0.09, 0.04, M.trunkDark, 6);
+        rimPts.push(end);
+        for (let t = 0; t < (low ? 0 : 2); t++) {               // twigs
+          const ta = la + rnd(-0.8, 0.8);
+          tube(g, end, V(end.x + Math.cos(ta) * rnd(0.45, 0.9), end.y + rnd(0.2, 0.55),
+            end.z + Math.sin(ta) * rnd(0.45, 0.9)), 0.035, 0.014, M.trunkDark, 5);
+        }
       }
     }
-    // canopy: dark underside disc-layer, mid ring blobs, flat top layer
-    const canopyY = H * 0.84, R = opts.canopyRadius ?? rnd(4.6, 6.2);
-    blob(g, M.leafDark, topX, canopyY - 0.85, 0, R * 0.92, 0.85, R * 0.92, 0, rnd(3));
-    blob(g, M.leaf[1], topX, canopyY - 0.1, 0, R * 0.78, 1.15, R * 0.78, 1, rnd(3));
-    const ring = 9;
-    for (let i = 0; i < ring; i++) {
-      const a = i / ring * Math.PI * 2 + rnd(0.35), rr = R * rnd(0.62, 0.8);
-      const s = R * rnd(0.34, 0.44);
-      blob(g, M.leaf[i % 4], topX + Math.cos(a) * rr, canopyY + rnd(-0.65, 0.3),
-        Math.sin(a) * rr, s, s * 0.62, s, i % 5, rnd(3));
+    // layered canopy with gaps (no solid mushroom): dark underside
+    // clusters under the rim, mid ring, inner ring, flat top, dapple.
+    const canopyY = H * 0.84;
+    const layer = (count, rrMin, rrMax, yOff, sMin, sMax, mats, shadow) => {
+      for (let i = 0; i < count; i++) {
+        const a = i / count * Math.PI * 2 + rnd(0.55), rr = R * rnd(rrMin, rrMax);
+        const s = R * rnd(sMin, sMax);
+        blob(g, mats[i % mats.length], topX + Math.cos(a) * rr,
+          canopyY + yOff + rnd(-0.3, 0.3), Math.sin(a) * rr,
+          s, s * rnd(0.42, 0.58), s * rnd(0.85, 1.05), (i + count) % 5, rnd(3), shadow);
+      }
+    };
+    layer(low ? 5 : 8, 0.46, 0.68, -1.0, 0.28, 0.38, [M.leafDark], true);   // underside
+    layer(low ? 7 : 10, 0.52, 0.74, -0.25, 0.32, 0.42, M.leaf.slice(0, 4), true); // outer ring
+    layer(low ? 4 : 6, 0.24, 0.5, 0.25, 0.34, 0.45, M.leaf.slice(1), true);      // inner ring
+    layer(low ? 3 : 4, 0.05, 0.28, 0.62, 0.36, 0.46, [M.leaf[2], M.leaf[3], M.leaf[4]], true); // top
+    // sunlit dapple + a few pale rain-tree flower clusters on top
+    for (let i = 0; i < (low ? 5 : 10); i++) {
+      const a = rnd(Math.PI * 2), rr = R * Math.sqrt(rnd()) * 0.82, s = rnd(0.3, 0.58);
+      blob(g, i % 6 === 5 ? M.flowerWhite : M.leaf[4],
+        topX + Math.cos(a) * rr, canopyY + 0.78 + (1 - rr / R) * 0.55 + rnd(0.2),
+        Math.sin(a) * rr, s, s * 0.62, s, i % 5, rnd(3), false);
     }
-    for (let i = 0; i < 6; i++) { // upper layer, flatter umbrella top
-      const a = i / 6 * Math.PI * 2 + rnd(0.6), rr = R * rnd(0.15, 0.45);
-      const s = R * rnd(0.36, 0.48);
-      blob(g, M.leaf[(i + 2) % 5], topX + Math.cos(a) * rr, canopyY + rnd(0.55, 0.95),
-        Math.sin(a) * rr, s, s * 0.45, s, (i + 2) % 5, rnd(3));
-    }
-    // dapple: small sunlit leaf clusters sprinkled on the top surface
-    for (let i = 0; i < (opts.detail === 'low' ? 8 : 26); i++) {
-      const a = rnd(Math.PI * 2), rr = R * Math.sqrt(rnd()) * 0.92;
-      const s = rnd(0.35, 0.8);
-      blob(g, M.leaf[4], topX + Math.cos(a) * rr,
-        canopyY + 0.75 + (1 - rr / R) * 0.75 + rnd(0.25), Math.sin(a) * rr,
-        s, s * 0.5, s, i % 5, rnd(3));
-    }
-    // a few hanging seed pods / vines at the rim
-    for (let i = 0; i < (opts.detail === 'low' ? 0 : 7); i++) {
+    // hanging vines / seed pods from rim limbs
+    for (let i = 0; i < (low ? 3 : 7); i++) {
       const p = rimPts[i % rimPts.length];
-      tube(g, V(p.x, p.y - 0.5, p.z), V(p.x + rnd(-0.2, 0.2), p.y - rnd(1.1, 1.9), p.z + rnd(-0.2, 0.2)),
-        0.02, 0.012, M.leafDark, 4);
+      const drop = rnd(1.0, 2.0);
+      tube(g, V(p.x, p.y - 0.4, p.z),
+        V(p.x + rnd(-0.25, 0.25), p.y - 0.4 - drop, p.z + rnd(-0.25, 0.25)),
+        0.018, 0.01, M.leafDark, 4);
+      if (!low && i % 3 === 0)
+        blob(g, M.leaf[3], p.x, p.y - 0.4 - drop, p.z, 0.16, 0.22, 0.16, i % 5, 0, false);
     }
     return g;
   }
@@ -334,48 +422,85 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
   function palm(opts = {}) {
     const g = begin('palm', opts);
     const rnd = rng(opts.seed ?? 2);
+    const low = opts.detail === 'low';
     const H = opts.height ?? rnd(7.4, 9.6);
     const bend = rnd(0.25, 0.85), bendA = rnd(Math.PI * 2);
+    g.userData.height = H + 1.2; g.userData.shadeRadius = 2.6;
     cyl(g, 0.85, 0.95, 0.3, M.concrete, 0, 0.15, 0, 16);      // planter ring
     cyl(g, 0.76, 0.76, 0.05, M.soil, 0, 0.31, 0, 16);
-    // segmented trunk following a quadratic bend, ring texture via bands
+    for (let i = 0; i < (low ? 2 : 4); i++) {                  // ground shrubs
+      const a = rnd(Math.PI * 2), ss = rnd(0.18, 0.3);
+      blob(g, M.leaf[2 + (i % 3)], Math.cos(a) * 0.58, 0.44, Math.sin(a) * 0.58,
+        ss, ss * 0.75, ss, i % 5, rnd(3), false);
+    }
+    // segmented trunk following a quadratic bend, subtle ring bands,
+    // bulged base (royal palm) tapering to the crownshaft
     const segs = 9; let prev = V(0, 0.25, 0);
+    cyl(g, 0.3, 0.42, 0.7, M.palmTrunk, 0, 0.55, 0, 11);       // base bulge
     for (let i = 1; i <= segs; i++) {
-      const t = i / segs, y = 0.25 + t * (H - 1.1);
+      const t = i / segs, y = 0.25 + t * (H - 1.7);
       const off = bend * t * t;
       const p = V(Math.cos(bendA) * off, y, Math.sin(bendA) * off);
-      tube(g, prev, p, 0.21 - t * 0.07, 0.20 - t * 0.07, M.palmTrunk, 9);
-      const ringM = mesh(g, cached('pring', () => new THREE.TorusGeometry(0.2, 0.011, 6, 14)),
-        M.trunkDark, p.x, p.y, p.z);
-      ringM.rotation.x = Math.PI / 2; ringM.scale.setScalar(1 - t * 0.3);
+      const r = 0.23 - t * 0.08 + Math.sin(t * Math.PI) * 0.025;
+      tube(g, prev, p, r + 0.012, r, M.palmTrunk, 9);
+      if (i % 2 === 0) {                                       // ring scar
+        const ringM = mesh(g, cached('pring', () => new THREE.TorusGeometry(0.2, 0.012, 6, 14)),
+          colored(0x6e5c44, 1), p.x, p.y, p.z);
+        ringM.rotation.x = Math.PI / 2; ringM.scale.setScalar(r / 0.2);
+        ringM.castShadow = false;
+      }
       prev = p;
     }
     const top = prev.clone();
-    cyl(g, 0.17, 0.2, 0.85, std(0x5d8a4a, { roughness: 0.8 }), top.x, top.y + 0.4, top.z, 10); // crownshaft
-    const crown = V(top.x, top.y + 0.85, top.z);
-    for (let i = 0; i < 7; i++) { // coconuts
-      const a = i / 7 * Math.PI * 2;
-      sph(g, 0.11, std(0x7a8a3a, { roughness: 0.9 }),
-        crown.x + Math.cos(a) * 0.2, crown.y - 0.22, crown.z + Math.sin(a) * 0.2);
+    cyl(g, 0.16, 0.21, 0.9, colored(0x5d8a4a, 0.75), top.x, top.y + 0.42, top.z, 10); // crownshaft
+    const crown = V(top.x, top.y + 0.88, top.z);
+    sph(g, 0.24, colored(0x4c7a3e, 0.9), crown.x, crown.y - 0.05, crown.z, 1, 0.85, 1);
+    for (let i = 0; i < 9; i++) { // coconut cluster, two staggered rows
+      const a = i / 9 * Math.PI * 2, row = i % 2;
+      sph(g, 0.105, colored(i % 4 === 3 ? 0xc07a2e : 0x7a8a3a, 0.85),
+        crown.x + Math.cos(a) * (0.2 + row * 0.07), crown.y - 0.24 - row * 0.14,
+        crown.z + Math.sin(a) * (0.2 + row * 0.07));
     }
-    const fronds = opts.detail === 'low' ? 10 : 15;
-    for (let i = 0; i < fronds; i++) {
-      const a = i / fronds * Math.PI * 2 + rnd(0.3);
+    // fronds in 3 tiers (upright / spreading / drooping) + centre spear,
+    // each rolled a little so the crown is not a flat pinwheel
+    const tiers = low
+      ? [[5, 0.3, 0.58, 0.74], [5, 0.68, 0.98, 0.88], [4, 1.05, 1.35, 0.82]]
+      : [[6, 0.26, 0.54, 0.77], [7, 0.62, 0.95, 0.92], [6, 1.0, 1.38, 0.85]];
+    let fi = 0;
+    for (const [count, tMin, tMax, sc] of tiers) {
+      for (let i = 0; i < count; i++, fi++) {
+        const a = i / count * Math.PI * 2 + fi * 0.37 + rnd(0.25);
+        const holder = new THREE.Group();
+        holder.position.copy(crown); holder.rotation.order = 'YXZ';
+        holder.rotation.y = a; holder.rotation.x = rnd(tMin, tMax);
+        const f = mesh(holder, frondGeo(), M.frond);
+        f.scale.setScalar(sc * rnd(0.92, 1.12));
+        f.rotation.y = rnd(-0.22, 0.22);                       // roll
+        g.add(holder);
+      }
+    }
+    { // unopened spear leaf, near-vertical
       const holder = new THREE.Group();
-      holder.position.copy(crown); holder.rotation.y = a;
-      holder.rotation.x = rnd(0.18, 0.78);            // tilt out/down variety
+      holder.position.copy(crown); holder.rotation.set(0.1, rnd(3), 0.06);
       const f = mesh(holder, frondGeo(), M.frond);
-      f.scale.setScalar(rnd(1.05, 1.38));
+      f.scale.set(0.36, 0.55, 0.36); g.add(holder);
+    }
+    for (let i = 0; i < (low ? 4 : 7); i++) { // dead skirt
+      const a = i / 7 * Math.PI * 2 + rnd(0.5);
+      const holder = new THREE.Group();
+      holder.position.set(crown.x, crown.y - 0.38, crown.z);
+      holder.rotation.order = 'YXZ';
+      holder.rotation.y = a; holder.rotation.x = rnd(1.95, 2.45);
+      const f = mesh(holder, frondGeo(), M.frondDead);
+      f.scale.set(0.42, 0.32, 0.42); f.castShadow = false;
       g.add(holder);
     }
-    for (let i = 0; i < 6; i++) { // dead skirt
-      const a = i / 6 * Math.PI * 2 + rnd(0.5);
+    if (!low) { // one fallen frond on the pavement
       const holder = new THREE.Group();
-      holder.position.set(crown.x, crown.y - 0.35, crown.z);
-      holder.rotation.y = a; holder.rotation.x = rnd(1.9, 2.4);
+      holder.position.set(0.9, 0.05, 0.5);
+      holder.rotation.order = 'YXZ'; holder.rotation.set(-Math.PI / 2 + 0.1, 0.7, 0);
       const f = mesh(holder, frondGeo(), M.frondDead);
-      f.scale.set(0.45, 0.34, 0.45); f.castShadow = false;
-      g.add(holder);
+      f.scale.setScalar(0.55); f.castShadow = false; g.add(holder);
     }
     return g;
   }
@@ -387,20 +512,40 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
   function hedgePlanter(opts = {}) {
     const g = begin('hedgePlanter', opts);
     const rnd = rng(opts.seed ?? 3);
+    const low = opts.detail === 'low';
     const L = opts.length ?? 4.6, fence = opts.fence !== false;
+    g.userData.height = 1.3;
     box(g, L, 0.42, 1.15, M.concrete, 0, 0.21, 0);
     box(g, L + 0.14, 0.1, 1.29, M.concreteDark, 0, 0.45, 0);   // rim
     box(g, L - 0.15, 0.06, 0.98, M.soil, 0, 0.5, 0);
-    const blobs = Math.max(3, Math.round(L / 0.78));
-    for (let i = 0; i < blobs; i++) {
-      const x = -L / 2 + (i + 0.5) * (L / blobs);
-      blob(g, i % 2 ? M.hedge : M.leaf[1], x, 0.84, rnd(-0.05, 0.05),
-        L / blobs * 0.66, 0.36, 0.52, i % 5, rnd(3));
+    // panel grooves + corner caps on the planter face
+    for (let i = 1; i < Math.round(L / 1.15); i++)
+      box(g, 0.035, 0.34, 0.03, M.concreteDark, -L / 2 + i * (L / Math.round(L / 1.15)), 0.21, 0.585);
+    for (const dir of [-1, 1])
+      box(g, 0.16, 0.52, 1.24, M.concreteDark, dir * (L / 2 - 0.02), 0.26, 0);
+    // double-row trimmed hedge: back row taller, front row lower,
+    // staggered so the top reads clipped-but-organic, not one sausage
+    const cols = Math.max(3, Math.round(L / 0.72));
+    for (let row = 0; row < 2; row++) {
+      const z = row ? 0.27 : -0.27, y = row ? 0.84 : 0.99;
+      for (let i = 0; i < cols; i++) {
+        const x = -L / 2 + (i + 0.5 + (row ? 0.28 : 0)) * (L / cols);
+        if (x > L / 2 - 0.2) continue;
+        blob(g, (i + row) % 2 ? M.hedge : M.leaf[1], x, y + rnd(-0.04, 0.05), z + rnd(-0.04, 0.04),
+          L / cols * 0.64, row ? 0.34 : 0.4, 0.42, (i + row * 2) % 5, rnd(3));
+      }
     }
-    for (let i = 0; i < Math.round(L * (opts.detail === 'low' ? 3 : 8)); i++) { // sunlit speckle
-      const s = rnd(0.09, 0.2);
-      blob(g, M.hedgeLight, rnd(-L / 2, L / 2), rnd(0.95, 1.28), rnd(-0.42, 0.42),
-        s, s * 0.7, s, i % 5, rnd(3));
+    // sunlit speckle + bougainvillea flower accents along the front
+    for (let i = 0; i < Math.round(L * (low ? 2 : 4)); i++) {
+      const s = rnd(0.1, 0.22);
+      blob(g, M.hedgeLight, rnd(-L / 2, L / 2), rnd(0.95, 1.3), rnd(-0.45, 0.45),
+        s, s * 0.7, s, i % 5, rnd(3), false);
+    }
+    for (let i = 0; i < (low ? 3 : 7); i++) {
+      const s = rnd(0.09, 0.16);
+      blob(g, i % 3 ? M.flowerPink : M.flowerWhite,
+        rnd(-L / 2 + 0.3, L / 2 - 0.3), rnd(0.85, 1.22), rnd(0.3, 0.52),
+        s, s * 0.75, s, i % 5, rnd(3), false);
     }
     if (fence) {
       const z = 0.78, posts = Math.max(2, Math.round(L / 1.5) + 1);
@@ -408,18 +553,21 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
         const x = -L / 2 + i * (L / (posts - 1));
         cyl(g, 0.035, 0.04, 0.78, M.blackMetal, x, 0.39, z, 8);
         sph(g, 0.05, M.blackMetal, x, 0.8, z);
+        cyl(g, 0.09, 0.1, 0.04, M.concreteDark, x, 0.02, z, 10); // post foot
       }
       for (const y of [0.72, 0.38]) {
         const rail = cyl(g, 0.025, 0.025, L, M.blackMetal, 0, y, z, 7);
         rail.rotation.z = Math.PI / 2;
       }
-      const bars = opts.detail === 'low' ? 0 : Math.round(L / 0.28);
-      for (let i = 0; i <= bars; i++)
-        cyl(g, 0.012, 0.012, 0.66, M.blackMetal, -L / 2 + i * (L / bars), 0.4, z, 5);
+      const bars = low ? 0 : Math.round(L / 0.3);
+      for (let i = 1; i < bars; i++) {
+        const bar = cyl(g, 0.011, 0.011, 0.66, M.blackMetal, -L / 2 + i * (L / bars), 0.4, z, 5);
+        bar.castShadow = false;
+      }
     }
     const n = Math.max(2, Math.round(L / 1.6));
     setColliders(g, Array.from({ length: n }, (_, i) => ({
-      x: -L / 2 + (i + 0.5) * (L / n), z: 0, r: 0.85, height: 1.05,
+      x: -L / 2 + (i + 0.5) * (L / n), z: 0.08, r: 0.85, height: 1.05,
     })));
     return g;
   }
@@ -432,7 +580,12 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
   function busShelter(opts = {}) {
     const g = begin('busShelter', opts);
     const L = opts.length ?? 4.8, seats = opts.seats ?? 4;
+    const low = opts.detail === 'low';
+    g.userData.height = 2.85;
     box(g, L + 0.5, 0.09, 2.1, M.concrete, 0, 0.045, 0);        // pad
+    box(g, L + 0.5, 0.025, 0.16, M.yellow, 0, 0.095, 0.92);     // kerb warning strip
+    for (let i = 0; i < (low ? 0 : 8); i++)                    // tactile bumps
+      cyl(g, 0.028, 0.032, 0.02, M.concreteDark, -L / 2 + 0.3 + i * (L - 0.6) / 7, 0.1, 0.68, 7).castShadow = false;
     for (const sx of [-L / 2 + 0.25, 0, L / 2 - 0.25]) {
       cyl(g, 0.055, 0.065, 2.5, M.steel, sx, 1.25, -0.72, 10);  // back posts
       cyl(g, 0.055, 0.065, 2.42, M.steel, sx, 1.21, 0.78, 10);  // front posts
@@ -452,9 +605,21 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       geo.setIndex(idx); geo.computeVertexNormals();
       mesh(g, geo, M.roofMetal);
+      // roof ribs following the arc + front fascia + gutter
+      for (let rx = -L / 2; rx <= L / 2 + 0.01; rx += low ? L / 2 : L / 6)
+        for (let i = 0; i < seg; i += 3.5) {
+          const a0 = -half + (i / seg) * half * 2, a1 = -half + (Math.min(seg, i + 3.5) / seg) * half * 2;
+          tube(g, V(rx, 2.36 + (Math.cos(a0) - Math.cos(half)) * R, Math.sin(a0) * R),
+            V(rx, 2.36 + (Math.cos(a1) - Math.cos(half)) * R, Math.sin(a1) * R),
+            0.022, 0.022, M.steel, 5).castShadow = false;
+        }
+      box(g, L + 0.56, 0.24, 0.06, colored(0x14532d, 0.55), 0, 2.32, 1.17); // green fascia
+      box(g, L + 0.56, 0.07, 0.09, M.steelDark, 0, 2.16, 1.17);             // gutter
+      const fasciaSign = box(g, 1.15, 0.19, 0.03, M.basSign, -L / 2 + 0.85, 2.32, 1.21);
+      fasciaSign.castShadow = false;
       for (const sx of [-L / 2 - 0.25, L / 2 + 0.25]) // arc edge beams
-        for (let i = 0; i < seg; i++) {
-          const a0 = -half + (i / seg) * half * 2, a1 = -half + ((i + 1) / seg) * half * 2;
+        for (let i = 0; i < seg; i += 2) {
+          const a0 = -half + (i / seg) * half * 2, a1 = -half + ((i + 2) / seg) * half * 2;
           tube(g, V(sx, 2.34 + (Math.cos(a0) - Math.cos(half)) * R, Math.sin(a0) * R),
             V(sx, 2.34 + (Math.cos(a1) - Math.cos(half)) * R, Math.sin(a1) * R),
             0.035, 0.035, M.steelDark, 6);
@@ -466,6 +631,13 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
     box(g, L - 0.2, 0.07, 0.07, M.steel, 0, 0.36, -0.72);
     const side = box(g, 0.04, 1.85, 1.45, M.glass, -L / 2 + 0.25, 1.28, 0);
     side.castShadow = false;
+    for (let i = 1; i < 4; i++)                                  // glass mullions
+      box(g, 0.05, 1.85, 0.06, M.steel, -L / 2 + i * (L / 4), 1.28, -0.72);
+    box(g, 0.06, 0.06, 1.45, M.steel, -L / 2 + 0.25, 1.28, 0);   // side mid-rail
+    // timetable panel on the back glass, left of the seats
+    box(g, 0.56, 0.76, 0.04, M.steelDark, -L / 2 + 0.72, 1.5, -0.68);
+    const tt = box(g, 0.48, 0.68, 0.02, M.timetable, -L / 2 + 0.72, 1.5, -0.65);
+    tt.castShadow = false;
     // blue moulded seats on a beam
     const beam = cyl(g, 0.045, 0.045, L - 1.1, M.steel, -0.25, 0.42, -0.42, 9);
     beam.rotation.z = Math.PI / 2;
@@ -476,6 +648,12 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
       const backr = box(g, 0.54, 0.52, 0.07, M.blueSeat, x, 0.82, -0.55);
       backr.rotation.x = 0.16;
       box(g, 0.1, 0.2, 0.3, M.steelDark, x, 0.38, -0.42);       // bracket
+      box(g, 0.46, 0.035, 0.05, colored(0x174a94, 0.45), x, 0.66, -0.5); // seat seam
+    }
+    for (let i = 0; i <= seats; i++) {                           // armrest dividers
+      const x = -0.25 - seats * 0.31 + i * 0.62;
+      tube(g, V(x, 0.5, -0.52), V(x, 0.74, -0.52), 0.022, 0.022, M.steel, 6);
+      tube(g, V(x, 0.74, -0.52), V(x, 0.72, -0.12), 0.022, 0.022, M.steel, 6);
     }
     // ad panel at right end + BAS sign on front post
     box(g, 0.95, 1.7, 0.1, M.steelDark, L / 2 - 0.62, 1.15, -0.45);
@@ -484,7 +662,14 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
     const sign = box(g, 0.52, 0.52, 0.04, M.basSign, L / 2 + 0.42, 2.15, 0.78);
     sign.castShadow = false;
     cyl(g, 0.035, 0.045, 2.4, M.steel, L / 2 + 0.42, 1.2, 0.78, 8);
-    setColliders(g, [-L / 3, 0, L / 3].map(x => ({ x, z: -0.1, r: 1.05, height: 2.7 })));
+    const flagSign = box(g, 0.04, 0.44, 0.44, M.basSign, L / 2 - 0.25, 2.05, 1.05);
+    flagSign.castShadow = false;                                 // perpendicular flag
+    tube(g, V(L / 2 - 0.25, 2.3, 0.78), V(L / 2 - 0.25, 2.3, 1.08), 0.02, 0.02, M.steel, 6);
+    cyl(g, 0.045, 0.055, 2.3, M.steelDark, -L / 2 - 0.05, 1.15, -0.85, 8); // downpipe
+    setColliders(g, [
+      ...[-L / 3, 0, L / 3].map(x => ({ x, z: -0.1, r: 1.05, height: 2.7 })),
+      { x: L / 2 + 0.42, z: 0.78, r: 0.22, height: 2.4 },        // BAS pole
+    ]);
     return g;
   }
 
@@ -492,26 +677,30 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
   // BOLLARDS — steel/black, red band + white reflective stripe, domed
   // cap, base plate; bollardChain links them with sagging chains.
   // =======================================================================
-  function bollardOne(p, x, z) {
+  function bollardOne(p, x, z, variant, bolts = false) {
     cyl(p, 0.17, 0.19, 0.05, M.steelDark, x, 0.025, z, 12);     // base plate
-    cyl(p, 0.105, 0.115, 0.82, M.steelDark, x, 0.46, z, 14);
+    for (const [bx, bz] of bolts ? [[-0.12, -0.12], [0.12, -0.12], [-0.12, 0.12], [0.12, 0.12]] : [])
+      cyl(p, 0.02, 0.02, 0.035, M.steel, x + bx, 0.06, z + bz, 6).castShadow = false; // bolts
+    const body = variant === 'redWhite' ? M.white : M.steelDark;
+    cyl(p, 0.105, 0.115, 0.82, body, x, 0.46, z, 14);
     cyl(p, 0.112, 0.112, 0.17, M.red, x, 0.68, z, 14);          // red band
-    cyl(p, 0.113, 0.113, 0.05, M.white, x, 0.565, z, 14);       // reflective stripe
-    sph(p, 0.105, M.steelDark, x, 0.87, z, 1, 0.55, 1);         // dome cap
+    cyl(p, 0.113, 0.113, 0.055, M.reflective, x, 0.565, z, 14); // reflective stripe
+    cyl(p, 0.112, 0.112, 0.045, M.red, x, 0.24, z, 14);         // lower band
+    sph(p, 0.105, body, x, 0.87, z, 1, 0.55, 1);                 // dome cap
     const eye = mesh(p, cached('eye', () => new THREE.TorusGeometry(0.045, 0.013, 6, 12)),
       M.steel, x, 0.78, z);
     eye.rotation.y = Math.PI / 2;
   }
   function bollard(opts = {}) {
     const g = begin('bollard', opts);
-    bollardOne(g, 0, 0);
+    bollardOne(g, 0, 0, opts.variant, true);
     return g;
   }
   function bollardChain(opts = {}) {
     const g = begin('bollardChain', opts);
     const count = opts.count ?? 5, spacing = opts.spacing ?? 1.6;
     const xs = Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) * spacing);
-    xs.forEach(x => bollardOne(g, x, 0));
+    xs.forEach((x, i) => bollardOne(g, x, 0, opts.variant || (i % 3 === 2 ? 'redWhite' : undefined)));
     if (opts.chain !== false) {
       for (let i = 0; i < count - 1; i++) {
         const a = V(xs[i] + 0.1, 0.78, 0), b = V(xs[i + 1] - 0.1, 0.78, 0);
@@ -521,9 +710,9 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
           pts.push(V(a.x + (b.x - a.x) * t, 0.78 - Math.sin(t * Math.PI) * 0.22, 0));
         }
         const curve = new THREE.CatmullRomCurve3(pts);
-        mesh(g, new THREE.TubeGeometry(curve, 20, 0.021, 6), M.steelDark);
-        for (let k = 1; k < 9; k++) { // visible links
-          const p = curve.getPoint(k / 9);
+        mesh(g, new THREE.TubeGeometry(curve, 16, 0.02, 6), M.steelDark).castShadow = false;
+        for (let k = 1; k < 7; k++) { // visible links, alternating twist
+          const p = curve.getPoint(k / 7);
           const link = mesh(g, cached('link', () => new THREE.TorusGeometry(0.038, 0.011, 5, 10)),
             M.steel, p.x, p.y, p.z);
           link.rotation.set(k % 2 ? Math.PI / 2 : 0, 0.5, 0);
@@ -565,6 +754,9 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
   // =======================================================================
   function wheel(p, x, r, wdt) {
     const tire = mesh(p, new THREE.TorusGeometry(r - wdt / 2, wdt / 2, 9, 22), M.tire, x, r, 0);
+    mesh(p, new THREE.TorusGeometry(r - wdt * 0.85, 0.018, 6, 20), M.steel, x, r, 0); // rim
+    const disc = cyl(p, r * 0.42, r * 0.42, 0.015, M.chrome, x, r, wdt * 0.42, 16);
+    disc.rotation.x = Math.PI / 2; disc.castShadow = false;      // brake disc
     const hub = cyl(p, 0.055, 0.055, 0.07, M.steel, x, r, 0, 10);
     hub.rotation.x = Math.PI / 2;
     for (let i = 0; i < 5; i++) {
@@ -576,9 +768,10 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
   function parkedMotorcycle(opts = {}) {
     const g = begin('parkedMotorcycle', opts);
     const rnd = rng(opts.seed ?? 4);
-    const bodyMat = opts.color ? std(opts.color, { roughness: 0.35, metalness: 0.15 })
-      : std([0xb83a2e, 0x2456a8, 0xd86a1e, 0x2e8a5a, 0xe8e4da][Math.floor(rnd(5))],
-        { roughness: 0.35, metalness: 0.15 });
+    const bodyMat = colored(opts.color ??
+      [0xb83a2e, 0x2456a8, 0xd86a1e, 0x2e8a5a, 0xe8e4da][Math.floor(rnd(5))], 0.35, 0.15);
+    const low = opts.detail === 'low';
+    g.userData.height = 1.45;
     const bike = new THREE.Group();
     bike.rotation.x = 0.13; bike.position.y = 0.02;              // stand lean
     g.add(bike);
@@ -591,11 +784,26 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
     fender.rotation.z = 0.7; fender.scale.z = 1.6;
     const shield = box(bike, 0.16, 0.72, 0.42, bodyMat, 0.4, 0.62, 0);
     shield.rotation.z = -0.28;
+    const apron = sph(bike, 0.3, bodyMat, 0.47, 0.6, 0, 0.42, 1.25, 0.72); // curved leg apron
+    apron.rotation.z = -0.28;
+    box(bike, 0.05, 0.5, 0.1, M.white, 0.56, 0.62, 0).rotation.z = -0.28;   // apron stripe
+    for (const dir of [-1, 1]) {                                 // front indicators
+      const ind = box(bike, 0.07, 0.06, 0.1, M.amber, 0.5, 0.88, dir * 0.24);
+      ind.rotation.z = -0.2; ind.castShadow = false;
+      box(bike, 0.06, 0.05, 0.09, M.amber, -0.92, 0.78, dir * 0.17).castShadow = false; // rear
+    }
     box(bike, 0.5, 0.06, 0.34, M.seatBlack, 0.08, 0.3, 0);       // floorboard
+    for (let i = 0; i < (low ? 0 : 4); i++)                      // floorboard ribs
+      box(bike, 0.44, 0.015, 0.03, M.steelDark, 0.08, 0.335, -0.12 + i * 0.08).castShadow = false;
     const spine = box(bike, 0.72, 0.3, 0.3, bodyMat, -0.18, 0.52, 0);
     spine.rotation.z = 0.1;
     const seat = box(bike, 0.82, 0.13, 0.34, M.seatBlack, -0.34, 0.82, 0);
     seat.rotation.z = 0.05;
+    const pillion = box(bike, 0.36, 0.09, 0.32, M.seatBlack, -0.62, 0.9, 0); // stepped pillion
+    pillion.rotation.z = 0.05;
+    box(bike, 0.7, 0.02, 0.36, colored(0x3a3e44, 0.8), -0.34, 0.755, 0);     // seat base trim
+    tube(bike, V(-0.78, 0.86, -0.14), V(-0.92, 0.92, 0), 0.02, 0.02, M.chrome, 6); // grab rail
+    tube(bike, V(-0.78, 0.86, 0.14), V(-0.92, 0.92, 0), 0.02, 0.02, M.chrome, 6);
     const tail = box(bike, 0.42, 0.26, 0.3, bodyMat, -0.72, 0.66, 0);
     tail.rotation.z = 0.22;
     box(bike, 0.06, 0.1, 0.18, M.red, -0.94, 0.72, 0);           // tail light
@@ -615,8 +823,35 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
     lamp.rotation.z = Math.PI / 2 - 0.25;
     const lens = cyl(bike, 0.072, 0.072, 0.02, M.lampHead, 0.55, 1.03, 0, 12);
     lens.rotation.z = Math.PI / 2 - 0.25;
+    if (!low && rnd() < 0.55) {                                  // wire front basket
+      const bk = new THREE.Group(); bk.position.set(0.62, 0.78, 0); bk.rotation.z = -0.12;
+      bike.add(bk);
+      box(bk, 0.3, 0.03, 0.36, M.blackMetal, 0, -0.14, 0);
+      for (let i = 0; i < 5; i++) {
+        tube(bk, V(0.15, -0.14, -0.16 + i * 0.08), V(0.17, 0.14, -0.18 + i * 0.09), 0.008, 0.008, M.blackMetal, 4).castShadow = false;
+        tube(bk, V(-0.15, -0.14, -0.16 + i * 0.08), V(-0.17, 0.14, -0.18 + i * 0.09), 0.008, 0.008, M.blackMetal, 4).castShadow = false;
+      }
+      for (const dir of [-1, 1])
+        tube(bk, V(-0.17, 0.14, dir * 0.18), V(0.17, 0.14, dir * 0.18), 0.01, 0.01, M.blackMetal, 4);
+      blob(bk, colored(0xe8e2d2, 1), 0, 0.02, 0, 0.13, 0.11, 0.15, 2, 0.4, false); // shopping bag
+    }
+    // helmet hooked on the left mirror stalk (ubiquitous KL parking)
+    if (opts.helmet !== false) {
+      const helm = sph(bike, 0.145, colored([0xf0ead8, 0xc22e24, 0x2456a8, 0x2c3e50][Math.floor(rnd(4))], 0.3),
+        0.3, 1.22, -0.34, 1, 0.92, 1);
+      helm.rotation.z = 0.35;
+      const visor = box(bike, 0.16, 0.07, 0.2, colored(0x1c2c38, 0.15, 0.3), 0.4, 1.24, -0.34);
+      visor.rotation.z = 0.35; visor.castShadow = false;
+      box(bike, 0.26, 0.035, 0.26, M.seatBlack, 0.3, 1.1, -0.34).rotation.z = 0.35; // helmet rim
+    }
     // engine, swingarm, exhaust, shocks, stand
     box(bike, 0.42, 0.3, 0.3, M.steelDark, -0.08, 0.3, 0);
+    const chainCover = box(bike, 0.52, 0.13, 0.05, bodyMat, -0.42, 0.34, -0.13);
+    chainCover.rotation.z = 0.04;
+    for (const dir of [-1, 1]) {                                 // foot pegs
+      const peg = cyl(bike, 0.025, 0.025, 0.14, M.seatBlack, -0.18, 0.34, dir * 0.24, 7);
+      peg.rotation.x = Math.PI / 2;
+    }
     tube(bike, V(-0.15, 0.32, 0.08), V(-0.66, 0.3, 0.08), 0.03, 0.03, M.steelDark, 6);
     tube(bike, V(-0.55, 0.78, 0.13), V(-0.66, 0.32, 0.1), 0.028, 0.028, M.red, 7);
     tube(bike, V(-0.55, 0.78, -0.13), V(-0.66, 0.32, -0.1), 0.028, 0.028, M.red, 7);
@@ -627,8 +862,9 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
     if (opts.topBox !== false && rnd() < 0.75) {                  // delivery box
       box(bike, 0.3, 0.05, 0.34, M.steelDark, -0.82, 0.88, 0);    // rack
       const tb = box(bike, 0.4, 0.38, 0.4,
-        std([0x2e8a5a, 0xe8641c, 0x2456a8][Math.floor(rnd(3))], { roughness: 0.6 }),
+        colored([0x2e8a5a, 0xe8641c, 0x2456a8][Math.floor(rnd(3))], 0.6),
         -0.86, 1.1, 0);
+      box(bike, 0.41, 0.09, 0.41, M.reflective, -0.86, 1.02, 0).castShadow = false; // box stripe
       box(bike, 0.42, 0.06, 0.42, M.seatBlack, -0.86, 1.31, 0);
       tb.rotation.z = 0.02;
     }
@@ -643,7 +879,7 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
   function parkedEscooter(opts = {}) {
     const g = begin('parkedEscooter', opts);
     const rnd = rng(opts.seed ?? 5);
-    const accent = std([0x2e9e6b, 0xe8641c, 0x2456a8][Math.floor(rnd(3))], { roughness: 0.5 });
+    const accent = colored([0x2e9e6b, 0xe8641c, 0x2456a8][Math.floor(rnd(3))], 0.5);
     const sc = new THREE.Group(); sc.rotation.x = 0.06; g.add(sc);
     wheel(sc, 0.44, 0.115, 0.07);
     wheel(sc, -0.44, 0.115, 0.07);
@@ -679,6 +915,9 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
       const slat = box(c, 0.42, 0.09, 0.035, mat, 0, 0.66 + i * 0.14, -0.22 - i * 0.025);
       slat.rotation.x = 0.14;
     }
+    box(c, 0.44, 0.06, 0.04, mat, 0, 0.98, -0.29).rotation.x = 0.14; // top rail
+    for (const dir of [-1, 1])                                    // back posts + armrests
+      tube(c, V(dir * 0.2, 0.45, -0.2), V(dir * 0.2, 0.98, -0.29), 0.022, 0.02, mat, 6);
     for (const [lx, lz] of [[-0.19, 0.18], [0.19, 0.18], [-0.19, -0.18], [0.19, -0.18]])
       tube(c, V(lx * 0.9, 0.45, lz * 0.9), V(lx * 1.12, 0, lz * 1.12), 0.024, 0.02, mat, 6);
     return c;
@@ -686,23 +925,60 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
   function cafeTableUmbrella(opts = {}) {
     const g = begin('cafeTableUmbrella', opts);
     const rnd = rng(opts.seed ?? 6);
+    const low = opts.detail === 'low';
+    g.userData.height = 2.6; g.userData.shadeRadius = 1.6;
     cyl(g, 0.34, 0.38, 0.09, M.concreteDark, 0, 0.045, 0, 14);   // umbrella base
-    cyl(g, 0.028, 0.032, 2.35, M.wood, 0, 1.22, 0, 8);           // pole
-    const canopy = mesh(g, cached('umb', () => new THREE.ConeGeometry(1.55, 0.5, 12, 1, true)),
-      M.umbrella, 0, 2.28, 0);
+    const tilt = rnd(-0.045, 0.045);
+    const umb = new THREE.Group(); umb.rotation.z = tilt; g.add(umb);
+    cyl(umb, 0.028, 0.032, 2.35, M.wood, 0, 1.22, 0, 8);         // pole
+    cyl(umb, 0.05, 0.05, 0.12, M.steelDark, 0, 2.02, 0, 8);      // runner hub
+    // scalloped canopy: cone whose rim alternates up/down per panel,
+    // plus a striped valance skirt hanging from the rim
+    const canopyGeo = cached('umb2', () => {
+      const geo = new THREE.ConeGeometry(1.6, 0.52, 24, 1, true);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), z = pos.getZ(i), y = pos.getY(i);
+        if (Math.hypot(x, z) > 1.2) { // rim vertices only
+          const a = Math.atan2(z, x);
+          pos.setY(i, y + Math.abs(Math.sin(a * 6)) * 0.09);
+        }
+      }
+      geo.computeVertexNormals(); return geo;
+    });
+    const canopy = mesh(umb, canopyGeo, M.umbrella, 0, 2.3, 0);
     canopy.rotation.y = rnd(3);
-    sph(g, 0.05, M.wood, 0, 2.58, 0);                            // finial
-    for (let i = 0; i < 8; i++) {                                 // ribs
-      const a = i / 8 * Math.PI * 2;
-      tube(g, V(0, 2.42, 0), V(Math.cos(a) * 1.5, 2.06, Math.sin(a) * 1.5), 0.011, 0.011, M.wood, 4);
+    const valance = mesh(umb, cached('umbval', () =>
+      new THREE.CylinderGeometry(1.58, 1.58, 0.17, 24, 1, true)), M.umbrella, 0, 2.0, 0);
+    valance.rotation.y = canopy.rotation.y; valance.castShadow = false;
+    sph(umb, 0.05, M.wood, 0, 2.62, 0);                          // finial
+    for (let i = 0; i < 8; i++) {                                 // ribs + stretchers
+      const a = i / 8 * Math.PI * 2 + canopy.rotation.y;
+      tube(umb, V(0, 2.44, 0), V(Math.cos(a) * 1.56, 2.08, Math.sin(a) * 1.56), 0.011, 0.011, M.wood, 4).castShadow = false;
+      tube(umb, V(0, 2.02, 0), V(Math.cos(a) * 0.85, 2.3, Math.sin(a) * 0.85), 0.008, 0.008, M.steelDark, 4).castShadow = false;
     }
-    cyl(g, 0.52, 0.52, 0.04, M.white, 0, 0.74, 0, 20);           // table top
+    cyl(g, 0.54, 0.54, 0.035, M.white, 0, 0.74, 0, 20);          // table top
+    const rimT = mesh(g, cached('tabrim', () => new THREE.TorusGeometry(0.54, 0.018, 6, 24)),
+      M.steel, 0, 0.74, 0);
+    rimT.rotation.x = Math.PI / 2;
     cyl(g, 0.035, 0.035, 0.7, M.steelDark, 0, 0.37, 0, 8);
     cyl(g, 0.3, 0.34, 0.04, M.steelDark, 0, 0.02, 0, 14);
-    for (let i = 0; i < 3; i++) {                                 // cups + plates
+    for (let i = 0; i < 3; i++) {                                 // teh cups, saucers, plates
       const a = rnd(Math.PI * 2), rr = rnd(0.18, 0.38);
-      cyl(g, 0.045, 0.035, 0.07, M.plastic[i % 4], Math.cos(a) * rr, 0.8, Math.sin(a) * rr, 10);
-      cyl(g, 0.11, 0.09, 0.02, M.white, Math.cos(a + 1) * rr, 0.77, Math.sin(a + 1) * rr, 14);
+      const cx = Math.cos(a) * rr, cz = Math.sin(a) * rr;
+      cyl(g, 0.07, 0.055, 0.015, M.white, cx, 0.765, cz, 12).castShadow = false;
+      cyl(g, 0.045, 0.035, 0.07, M.plastic[i % 4], cx, 0.81, cz, 10).castShadow = false;
+      cyl(g, 0.038, 0.038, 0.012, colored(0xc98a4a, 0.35), cx, 0.845, cz, 10).castShadow = false; // teh
+      const px = Math.cos(a + 1) * rr, pz = Math.sin(a + 1) * rr;
+      cyl(g, 0.11, 0.09, 0.02, M.white, px, 0.77, pz, 14).castShadow = false;
+      if (!low) blob(g, colored([0xd8a84a, 0xb87a3a, 0xe8d8a8][i % 3], 1),
+        px, 0.8, pz, 0.075, 0.035, 0.075, i % 5, rnd(3), false);  // food mound
+    }
+    if (!low) {                                                   // tissue box + menu stand
+      box(g, 0.2, 0.07, 0.11, colored(0x7ab8d8, 0.7), 0.14, 0.8, -0.2, 0.4).castShadow = false;
+      box(g, 0.07, 0.05, 0.01, M.white, 0.14, 0.86, -0.2, 0.4).castShadow = false;
+      const menu = box(g, 0.16, 0.22, 0.015, M.timetable, -0.2, 0.87, 0.16, -0.5);
+      menu.rotation.x = -0.18; menu.castShadow = false;
     }
     const chairs = opts.chairs ?? 3;
     for (let i = 0; i < chairs; i++) {
@@ -710,7 +986,17 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
       plasticChair(g, Math.cos(a) * 0.92, Math.sin(a) * 0.92, -a - Math.PI / 2 + rnd(-0.3, 0.3),
         M.plastic[Math.floor(rnd(4))]);
     }
+    if (!low) plasticStoolInto(g, 0.78, -0.55, Math.floor(rnd(4))); // spare stool
     return g;
+  }
+  function plasticStoolInto(p, x, z, ci) {
+    const mat = M.plastic[ci % 4];
+    cyl(p, 0.19, 0.17, 0.05, mat, x, 0.46, z, 14);
+    for (let i = 0; i < 4; i++) {
+      const a = i / 4 * Math.PI * 2 + 0.4;
+      tube(p, V(x + Math.cos(a) * 0.13, 0.45, z + Math.sin(a) * 0.13),
+        V(x + Math.cos(a) * 0.19, 0, z + Math.sin(a) * 0.19), 0.026, 0.022, mat, 6);
+    }
   }
 
   // =======================================================================
@@ -718,7 +1004,7 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
   // slight rotation, bottles in the top crate, stool + potted plant
   // companions at the threshold.
   // =======================================================================
-  function crateOne(p, x, y, z, ry, mat) {
+  function crateOne(p, x, y, z, ry, mat, simple = false) {
     const c = new THREE.Group(); c.position.set(x, y, z); c.rotation.y = ry; p.add(c);
     const W = 0.58, D = 0.42, H = 0.34;
     box(c, W, 0.035, D, mat, 0, 0.02, 0);                        // base
@@ -729,14 +1015,22 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
     for (const [cx, cz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]])
       box(c, 0.05, H, 0.05, mat, cx * (W / 2 - 0.025), H / 2, cz * (D / 2 - 0.025));
     for (const ySlat of [0.11, 0.2]) {                            // side slats (gaps show)
-      box(c, W, 0.05, 0.025, mat, 0, ySlat, D / 2 - 0.012);
-      box(c, W, 0.05, 0.025, mat, 0, ySlat, -D / 2 + 0.012);
-      box(c, 0.025, 0.05, D, mat, W / 2 - 0.012, ySlat, 0);
-      box(c, 0.025, 0.05, D, mat, -W / 2 + 0.012, ySlat, 0);
+      box(c, W, 0.05, 0.025, mat, 0, ySlat, D / 2 - 0.012).castShadow = false;
+      box(c, W, 0.05, 0.025, mat, 0, ySlat, -D / 2 + 0.012).castShadow = false;
+      if (!simple) {
+        box(c, 0.025, 0.05, D, mat, W / 2 - 0.012, ySlat, 0).castShadow = false;
+        box(c, 0.025, 0.05, D, mat, -W / 2 + 0.012, ySlat, 0).castShadow = false;
+      }
     }
-    for (let i = -2; i <= 2; i++) {                               // vertical ribs
-      box(c, 0.035, H - 0.08, 0.02, mat, i * W / 5.2, H / 2, D / 2 - 0.01);
-      box(c, 0.035, H - 0.08, 0.02, mat, i * W / 5.2, H / 2, -D / 2 + 0.01);
+    for (let i = -1; i <= 1; i++) {                               // vertical ribs
+      box(c, 0.035, H - 0.08, 0.02, mat, i * W / 3.4, H / 2, D / 2 - 0.01).castShadow = false;
+      if (!simple)
+        box(c, 0.035, H - 0.08, 0.02, mat, i * W / 3.4, H / 2, -D / 2 + 0.01).castShadow = false;
+    }
+    if (!simple) {
+      box(c, 0.3, 0.09, 0.012, M.white, 0, 0.24, D / 2 + 0.004).castShadow = false; // label
+      for (const dir of [-1, 1])                                  // hand holes
+        box(c, 0.012, 0.07, 0.2, M.seatBlack, dir * (W / 2 + 0.002), 0.26, 0).castShadow = false;
     }
     return c;
   }
@@ -753,18 +1047,32 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
     if (opts.bottles !== false) {                                 // bottles in top crate
       for (let i = 0; i < 8; i++) {
         const bx = -0.2 + (i % 4) * 0.13, bz = i < 4 ? -0.1 : 0.1;
-        cyl(g, 0.04, 0.042, 0.2, std([0x7a4a1e, 0x2e6b46, 0xd8d2c2][i % 3],
-          { roughness: 0.3 }), bx, y + 0.06, bz, 9);
-        cyl(g, 0.016, 0.03, 0.09, M.steelDark, bx, y + 0.2, bz, 8);
+        const bh = 0.17 + (i % 3) * 0.035;
+        cyl(g, 0.04, 0.042, bh, colored([0x7a4a1e, 0x2e6b46, 0xd8d2c2, 0x9a3a2e][i % 4], 0.3),
+          bx, y + bh / 2 - 0.04, bz, 9).castShadow = false;
+        cyl(g, 0.018, 0.032, 0.1, M.plastic[i % 4], bx, y + bh + 0.015, bz, 8).castShadow = false; // neck+cap
       }
     }
-    // leaning spare crate + cardboard box beside the stack
-    const spare = crateOne(g, 0.62, 0.02, 0.18, 0.5, M.plastic[Math.floor(rnd(4))]);
+    // shorter side stack (density) + leaning spare + cardboard + sack
+    let sy = 0;
+    for (let i = 0; i < 2; i++) {
+      crateOne(g, 0.68, sy, -0.34, 0.22 + rnd(-0.08, 0.08), M.plastic[Math.floor(rnd(4))], true);
+      sy += 0.345;
+    }
+    const spare = crateOne(g, 0.62, 0.02, 0.3, 0.5, M.plastic[Math.floor(rnd(4))], true);
     spare.rotation.z = 0.1;
-    const card = box(g, 0.5, 0.42, 0.5, std(0xb08d5a, { roughness: 1 }), -0.6, 0.21, 0.24, 0.35);
-    box(g, 0.52, 0.03, 0.2, std(0x9a7a4c, { roughness: 1 }), -0.6, 0.44, 0.24, 0.35);
+    const card = box(g, 0.5, 0.42, 0.5, colored(0xb08d5a, 1), -0.62, 0.21, 0.24, 0.35);
+    box(g, 0.52, 0.03, 0.2, colored(0x9a7a4c, 1), -0.62, 0.44, 0.24, 0.35);
+    const flap = box(g, 0.48, 0.02, 0.24, colored(0xb08d5a, 1), -0.82, 0.5, 0.02, 0.35);
+    flap.rotation.z = 0.7;                                        // open flap
+    blob(g, colored(0xd8cfb8, 1), -0.55, 0.2, -0.42, 0.3, 0.24, 0.28, 3, 0.5); // rice sack
     card.castShadow = true;
-    setColliders(g, [{ x: 0, z: 0, r: 0.55, height: Math.max(0.6, y) }]);
+    g.userData.height = Math.max(0.9, y + 0.3);
+    setColliders(g, [
+      { x: 0, z: 0, r: 0.55, height: Math.max(0.6, y) },
+      { x: 0.68, z: -0.34, r: 0.48, height: 0.7 },
+      { x: -0.6, z: 0.1, r: 0.5, height: 0.55 },
+    ]);
     return g;
   }
 

@@ -32,58 +32,35 @@ font-weight:700;font-size:16px;padding:7px 18px;border-radius:999px;opacity:0;tr
 import * as THREE from 'three';
 import { createKLOsmCity } from './kl-osm-city-library.js';
 import { createRealisticCity } from './realistic-city-library.js';
+import { makeBicycleRider } from './kl-swarm-traffic.js';
+import { detectKLQuality, applyKLRenderer, klContactShadow } from './kl-swarm-lighting.js';
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+const _q=new URLSearchParams(location.search).get('quality');
+const quality=['qa','low','balanced','high'].includes(_q)?_q:detectKLQuality();
+applyKLRenderer(THREE,renderer,quality); // ACES, PCFSoft, pixel-ratio cap (<=1.75)
+renderer.toneMappingExposure=1.07; // warm grade (lighting lane 1.00 = no-clip base)
 renderer.setSize(innerWidth,innerHeight);
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-renderer.outputColorSpace=THREE.SRGBColorSpace;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;
 document.body.appendChild(renderer.domElement);
 const scene=new THREE.Scene();
-const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,.1,2600);
+const camera=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,.1,2600); // diorama chase FOV
 let city=null,osm=null;
 try{
   const data=await (await fetch('./assets/kl-osm.json')).json();
-  osm=createKLOsmCity(THREE,{scene,data,seed:26});city=osm;
+  osm=createKLOsmCity(THREE,{scene,data,seed:26,renderer,quality});city=osm;
+  if(new URLSearchParams(location.search).get('dusk')==='1'&&osm.lighting){ // optional dusk grade
+    osm.lighting.sun.intensity=1.25;osm.lighting.sun.color.set(0xff9a4d);
+    osm.lighting.hemi.intensity=.34;scene.fog.color.set(0x8a7a8c);renderer.toneMappingExposure=1.05;}
   document.getElementById('sub').textContent='815 real buildings · 2,572 real roads · collision · monorail · NPCs · traffic';
 }catch(e){ // offline fallback: procedural blocks, labelled honestly
   city=createRealisticCity(THREE,{scene,seed:26});
   document.getElementById('sub').textContent='offline fallback: procedural blocks (real map failed to load)';
 }
-const rider=new THREE.Group();scene.add(rider);
-const mat=(c,r=.8)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
-const box=(p,w,h,d,m,x,y,z)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;p.add(o);return o;};
-const bike=new THREE.Group();rider.add(bike);
-const frameM=mat(0x1f7a8c,.35);
-const tube=(x1,y1,z1,x2,y2,z2)=>{const a=new THREE.Vector3(x1,y1,z1),b=new THREE.Vector3(x2,y2,z2);
- const m=new THREE.Mesh(new THREE.CylinderGeometry(.028,.028,a.distanceTo(b),8),frameM);
- m.position.copy(a).lerp(b,.5);
- m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),b.clone().sub(a).normalize());
- m.castShadow=true;bike.add(m);};
-tube(0,.34,-.52,0,.92,-.34);tube(0,.92,-.34,0,.98,.34);tube(0,.98,.34,0,.34,.06);
-tube(0,.34,.06,0,.34,-.52);tube(0,.98,.34,0,.34,.52);tube(0,.92,-.34,0,.34,-.52);
-box(bike,.3,.07,.24,mat(0x222222),0,.98,-.36);
-box(bike,.56,.05,.05,mat(0x333a40,.4),0,1.06,.4);
-const wheels=[];
-for(const z of [.52,-.52]){const w=new THREE.Group();w.position.set(0,.34,z);bike.add(w);
- const tyre=new THREE.Mesh(new THREE.TorusGeometry(.34,.035,10,28),mat(0x1c1c1e,.9));
- tyre.rotation.y=Math.PI/2;tyre.castShadow=true;w.add(tyre);
- for(let i=0;i<6;i++){const sp=box(w,.012,.64,.012,mat(0xb9c2c9,.35),0,0,0);sp.rotation.x=i*Math.PI/6;}
- wheels.push(w);}
-const person=new THREE.Group();person.position.y=.98;rider.add(person);
-const skin=mat(0xb57e56,.6),shirt=mat(0xe85d75,.9),shorts=mat(0x2e4a6b,.95),hairM=mat(0x1c1410,.9);
-const torso=box(person,.36,.55,.22,shirt,0,.34,-.02);torso.rotation.x=.34;
-const head=new THREE.Mesh(new THREE.SphereGeometry(.14,20,16),skin);
-head.position.set(0,.78,.12);head.scale.set(.92,1.08,.98);head.castShadow=true;person.add(head);
-const hair=new THREE.Mesh(new THREE.SphereGeometry(.15,20,14,0,Math.PI*2,0,Math.PI*.58),hairM);
-hair.position.set(0,.81,.1);hair.castShadow=true;person.add(hair);
-const pony=box(person,.09,.42,.09,hairM,0,.55,-.06);pony.rotation.x=-.25;
-function limb(x,y,z,len,r,m){const j=new THREE.Group();j.position.set(x,y,z);person.add(j);
- const o=new THREE.Mesh(new THREE.CapsuleGeometry(r,len,3,10),m);
- o.position.y=-len/2-r;o.castShadow=true;j.add(o);return j;}
-const armL=limb(-.24,.52,.06,.46,.052,skin),armR=limb(.24,.52,.06,.46,.052,skin);
-armL.rotation.x=armR.rotation.x=-.95;
-const legL=limb(-.11,.04,-.04,.62,.07,shorts),legR=limb(.11,.04,-.04,.62,.07,shorts);
+// Swarm bicycle rider: same footprint as old inline build (wheels z=+-.52,
+// saddle y=.98) so camera/collision/controls tuning carries over.
+const R=makeBicycleRider(THREE,{seed:5,color:0x1f7a8c,helmet:true});
+const rider=R.g;scene.add(rider);
+const blob=klContactShadow(THREE,{radius:1,opacity:.3});
+blob.scale.set(.55,1.05,1);blob.position.y=.03;rider.add(blob);
 const keys={};let view=0,lookYaw=0,lookPitch=0,dragging=false;
 addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyV')view=(view+1)%3;});
 addEventListener('keyup',e=>keys[e.code]=false);
@@ -96,7 +73,7 @@ for(const[id,code]of[['tW','KeyW'],['tS','KeyS'],['tL','KeyA'],['tR','KeyD']]){
  el.addEventListener('pointerdown',e=>{e.preventDefault();keys[code]=true;});
  el.addEventListener('pointerup',()=>keys[code]=false);
  el.addEventListener('pointerleave',()=>keys[code]=false);}
-let heading=osm?osm.spawn.heading:0,speed=0,pedal=0,frame=0;
+let heading=osm?osm.spawn.heading:0,speed=0,frame=0,fpsEma=60;
 rider.position.set(osm?osm.spawn.x:-34.8,0,osm?osm.spawn.z:-6);
 camera.position.set(rider.position.x-Math.sin(heading)*7.5,3.1,rider.position.z-Math.cos(heading)*7.5);
 const clock=new THREE.Clock();
@@ -113,7 +90,7 @@ function drawMinimap(){mm.fillStyle='#e6ecdc';mm.fillRect(0,0,264,264);
  mm.save();mm.translate(132,132);mm.rotate(Math.atan2(Math.sin(heading),-Math.cos(heading)));
  mm.fillStyle='#e23b3b';mm.beginPath();mm.moveTo(0,-13);mm.lineTo(8,10);mm.lineTo(-8,10);mm.fill();mm.restore();}
 function animate(){requestAnimationFrame(animate);
- const dt=Math.min(clock.getDelta(),.05);frame++;
+ const rawDt=clock.getDelta(),dt=Math.min(rawDt,.05);frame++;if(rawDt>0)fpsEma+=(1/rawDt-fpsEma)*.05;
  const maxV=keys.ShiftLeft||keys.ShiftRight?13:7.5;
  if(keys.KeyW||keys.ArrowUp)speed=Math.min(maxV,speed+dt*3.2);
  else if(keys.KeyS||keys.ArrowDown)speed=Math.max(0,speed-dt*7);
@@ -135,17 +112,13 @@ function animate(){requestAnimationFrame(animate);
   }else{rider.position.x+=vx*dt;rider.position.z+=vz*dt;}
  }
  rider.rotation.y=heading;
- rider.rotation.z=((keys.KeyA?.14:0)-(keys.KeyD?.14:0))*Math.min(1,speed/5);
- pedal+=dt*speed*1.9;
- legL.rotation.x=-.7+Math.sin(pedal)*.55;legR.rotation.x=-.7+Math.sin(pedal+Math.PI)*.55;
- wheels.forEach(w=>w.rotation.x+=dt*speed/.34);
- person.position.y=.98+Math.abs(Math.sin(pedal))*.018;
+ R.animate(dt,speed,(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)); // pedal/lean/steer
  city.update(dt,rider.position);
- const back=view===0?7.5:view===1?13:-4.5,up=view===2?1.7:3.1;
+ const back=view===0?8.6:view===1?14:-5.2,up=view===2?1.6:2.45; // lower chase camera
  const cy=heading+lookYaw;
  const target=new THREE.Vector3(rider.position.x-Math.sin(cy)*back,up+lookPitch*4,rider.position.z-Math.cos(cy)*back);
  camera.position.lerp(target,1-Math.pow(.0015,dt));
- camera.lookAt(rider.position.x+Math.sin(heading)*6,1.5,rider.position.z+Math.cos(heading)*6);
+ camera.lookAt(rider.position.x+Math.sin(heading)*6,1.35,rider.position.z+Math.cos(heading)*6);
  document.getElementById('kmh').textContent=Math.round(speed*3.6);
  if(osm&&frame%45===0)document.getElementById('street').textContent=osm.nearestStreet(rider.position.x,rider.position.z)+' · Kuala Lumpur';
  if(frame%15===0)drawMinimap();
@@ -154,6 +127,7 @@ drawMinimap();animate();
 window.__ready=true;window.__city=city;window.__rider=rider;
 window.__ride=(sec)=>{keys.KeyW=true;keys.ShiftLeft=true;return new Promise(r=>setTimeout(()=>{keys.KeyW=false;keys.ShiftLeft=false;r({x:rider.position.x,z:rider.position.z,speed});},sec*1000));};
 window.__setRider=(x,z,h,sp=0)=>{rider.position.set(x,0,z);heading=h;speed=sp;return{x,z,heading,speed};};
-window.__state=()=>({x:rider.position.x,z:rider.position.z,heading,speed,stats:osm?osm.stats():null});
+window.__state=()=>({x:rider.position.x,z:rider.position.z,heading,speed,quality,fps:Math.round(fpsEma),stats:osm?osm.stats():null});
+window.__quality=quality;
 </script>
 </body></html>

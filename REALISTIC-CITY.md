@@ -83,3 +83,53 @@ photoreal donghua faces are a different problem (Wan/Blender lane).
 - Swarm modules: kl-swarm-facades.js, kl-swarm-roads.js, kl-swarm-landmarks.js, kl-swarm-props.js, kl-swarm-traffic.js (+ kl-swarm-lighting.js audit, values applied in main).
 - Street View details: monorail guideway/piers/stations, Petronas/KL Tower/WOLO, shophouse/mall facades, trilingual signs, LED screens, black/white kerbs, yellow zebra/box junction, red bus lane + Malay lettering, feather flags/Jalur Gemilang, hedges/palms/rain trees, buses/lorry/motorcycles/crowds.
 - QA: qa-ridekl-before.png vs qa-ridekl-after-desktop.png / after-ride / after-mobile, zero console errors headless.
+
+## 2026-12-27 swarm round 2 integration (integrator)
+- Lighting lane adopted: `createKLLighting` (sky-shader cumulus, fog 130–700,
+  sun/hemi/bounce, structured env, LED pulse via `registerLED`, shadow-caster
+  LOD registered for tiles + guideway chunks + stations + traffic, adaptive
+  governor), `detectKLQuality`/`applyKLRenderer` in bike-kl (`?quality=qa|low|
+  balanced|high`), ACES exposure 1.07 warm grade (sun 0xffe2b0, warm horizon
+  fog), contact-shadow blobs under rider/cars/bikes. HOOKS for atmosphere/
+  material richness: `city.lighting` + `city.quality` exposed; post chain
+  would wrap renderer in bike-kl (none yet, heavy post skipped), water/veg
+  richness slots into env/sky + tile prop/tree materials.
+- Traffic: `cullByDistance` per frame, hold-aware `animateNPC`,
+  `animateMotorcycle` (filter lean + wheel spin), player swapped to
+  `makeBicycleRider` (same footprint; pedal/lean/steer via `R.animate`,
+  camera/collision/controls unchanged), parked cars `detail:'low'`.
+  Camera: low chase, FOV 45, back 8.6 / up 2.45.
+- Monorail: merged `monorailGuideway` (twin beams, parapet ads, median
+  piers), pier colliders from `pierPoints` (r 1.15, median slab low/no extra
+  circle), stations MR6 Bukit Bintang / MR7 Raja Chulan ON the curve at
+  430 m / 888 m arc, `rotation.y=atan2(tangent)`, +X fare-gate/stair entrance
+  to the SE pavement side, concourse/stair colliders; `monorailService`
+  arc-length braking/dwell/ping-pong replaces rigid `monoT`. Curve is
+  stylised — stations sit on the guideway, not at exact real-world plots.
+- Roads: sparse wet/puddle buckets (`dressSegment`) + tactile guide strips
+  on secondary sidewalks, per-segment asphalt UV offset vs repeat. Mandi
+  clean-room density: instanced grass tufts near trees/planters, animated
+  drain-water shader (fresnel glint + foam streaks), drifting leaf particles,
+  anisotropy 8, fake-AO facade bases + blob shadows. `?dusk=1` cheap dusk
+  grade (orange sun, dim hemi, mauve fog; no streetlight pools yet).
+- Collision P1–P5 applied exactly per kl-swarm-collision-report.md (suite 34/37, up from 32/37; fuzz 171/172, random 598/600, NPC/car-corner soaks 0 frames inside; remaining perf city.update 13.2 ms on sandbox CPU vs 8 ms threshold):
+  candidate-exit inside buildings, buildings-only final pass, route `halfW`
+  offsets (NPC/lane/parked-wide-only), car corner points from dims +
+  `'static'` resolve, dyn pre-reject without allocation.
+
+### Film-review / colour-logic gate (carl-design adapted, checklist verbatim)
+Reference: Street View Bukit Bintang/Jln Sultan Ismail + Mandi Sungai
+density/texture/lighting (clean-room only). QA shots `qa-ridekl-r2-*.png`
+(headless SwiftShader, `quality=qa`, 800×450 / 360×640; sandbox FPS is not
+representative — page-ready 49–94 s, fps EMA 8–26 under SwiftShader).
+
+| View | First-eye | Palette / grade | Observed → impact / severity | Verdict |
+|---|---|---|---|---|
+| Desktop spawn | Rider centre, guideway second, sky quiet ✓ | Warm cream/terracotta + saturated green trees, red/yellow accents small, no clipping at 1.07 ✓ | Wet/puddle blotches read dark/oily in foreground (med); grass tufts still slightly cone-like (low); trees low-poly spheres vs Street View canopy (med, ceiling) | KEEP, fix puddle darkness next |
+| Ride | Rider/street wins ✓ | Same grade, brake/LED accents small ✓ | SwiftShader dt clamp = barely moves in QA; real-PC ride unverified here (med) | KEEP, verify on PC |
+| Mobile | Rider large centre, guideway framing top ✓ | Warm, no overexposure; HUD credit clipped by minimap (low) | FOV 45 portrait crops street sides (low) | KEEP |
+| Monorail/station | Street/shopfront first, guideway right — station not clearly framed in QA shot (med) | Shopfront accents saturated but small ✓ | Station entrance side/rotation correct in code, visual proof weak in this crop (med) | FIX shot angle, keep build |
+
+Honest ceiling: ~55–65% of Street View/BikeNYC feel — real layout + density
++ warm grade carry it; facades repeat, trees/NPCs low-poly, no authored
+models/post. Golden-hour is warm late-morning, not true golden hour.

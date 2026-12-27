@@ -1,4 +1,16 @@
-// kl-swarm-roads.js — SWARM LANE 2/7 ROADS (standalone kit, coordinator wires it).
+// kl-swarm-roads.js — SWARM LANE 2/7 ROADS, ROUND 2 (standalone kit).
+// Round 2: paired colour+roughness maps (oil/puddles/polished tracks actually
+// catch sky reflection, dry asphalt stays matte), irregular tar-seamed
+// patches + utility trenches, alligator cracking + tar snakes, elongated oil
+// drips, subtle damp/puddle patches baked into asphalt/bus-lane/sidewalk,
+// per-slab sidewalk replacement + gum/moss/lifted edges, worn/missing tactile
+// studs, silted drains with standing-water glints, 4-block kerb tile (block
+// size unchanged, per-block repaint/fade/chips), segmented kerb heights,
+// faded markings with worn chunks/gaps (zebra, stop, double-yellow, edge,
+// box hatch). Additive only: makePuddle/makeWetPatch/addWetPatches +
+// tactileBar. All pre-round-2 exports, signatures and UV scales unchanged
+// EXCEPT KERB_UV_PER_M (1/1.2 -> 1/2.4: tile now holds 4 blocks, still
+// .6 m/block — always read the constant, never hardcode it).
 // KL Street-View road dressing: black/white kerb blocks, worn YELLOW zebra,
 // yellow box junction, double yellow, red bus/no-waiting lane with yellow
 // Malay lettering, faded arrows/dashes/stop lines, patched desaturated
@@ -29,6 +41,13 @@
 //   group.add(RK.makeArrow({ kind: 'straightLeft', x, z, rot }));
 //   group.add(RK.makeBusLaneLettering({ x, z, rot }));       // LALUAN BAS / DILARANG MENUNGGU
 //   group.add(RK.makeRoadNamePaint('Jln Bukit Bintang', { x, z, rot }));
+//   // ROUND 2 optional: wet sheen buckets (sparse, merged per tile) —
+//   //   const wetB = RK.bucket(), pudB = RK.bucket();
+//   //   RK.dressSegment({ wet: wetB, puddle: pudB }, seg, { wet: true, puddles: true });
+//   //   mesh(wetB, RK.materials.wet); mesh(pudB, RK.materials.puddle);
+//   //   hero spots: group.add(RK.makePuddle({ x, z, rot })); RK.makeWetPatch(...)
+//   //   sidewalk tactile now opt-in per run + drain grate mix:
+//   //   RK.addSidewalkRun({ pave, kerb, tactile, drain, grate }, { ..., tactile: true });
 //   // rot convention everywhere: rot = Math.atan2(dx, dz) of travel direction;
 //   // local +Z = direction of travel, local +X = RIGHT of travel (n = (-dz, dx)/len;
 //   MY left-hand traffic: approach lane / bus lane sit at local -X).
@@ -41,25 +60,71 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
   const pick = arr => arr[Math.floor(rnd(arr.length)) % arr.length];
   const hash = (x, z) => { const v = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return v - Math.floor(v); };
   const LAYERS = { road: .02, bus: .035, wear: .04, paint: .055, lettering: .065, sidewalk: .07, kerbTop: .12 };
-  const KERB_UV_PER_M = 1 / 1.2; // one texture tile = 1 black + 1 white block, .6 m each
+  const KERB_UV_PER_M = 1 / 2.4; // one texture tile = 2 black + 2 white blocks, .6 m each
 
   // ---------- canvas texture plumbing ----------
-  function canvasTex(w, h, draw, { repeat = true, srgb = true } = {}) {
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    draw(c.getContext('2d'), w, h);
+  function texFromCanvas(c, { repeat = true, srgb = true } = {}) {
     const t = new THREE.CanvasTexture(c);
     if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (srgb && THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = anisotropy;
     return t;
   }
+  function canvasTex(w, h, draw, opts = {}) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    return texFromCanvas(c, opts);
+  }
+  // Paired colour + roughness canvases drawn in one pass so wet/oil/polished
+  // features line up: draw(g, r, w, h), r starts at baseRough grey (white =
+  // rough). Roughness texture is linear (no sRGB), same UVs as colour.
+  function pairedTex(w, h, draw, { baseRough = 232 } = {}) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const rc = document.createElement('canvas'); rc.width = w; rc.height = h;
+    const r = rc.getContext('2d');
+    r.fillStyle = `rgb(${baseRough},${baseRough},${baseRough})`; r.fillRect(0, 0, w, h);
+    draw(c.getContext('2d'), r, w, h);
+    return { map: texFromCanvas(c), rough: texFromCanvas(rc, { srgb: false }) };
+  }
+  const roughFill = (r, v, a = 1) => { r.globalAlpha = a; r.fillStyle = `rgb(${v},${v},${v})`; };
+  // irregular closed blob path (puddle / oil / damp outline), pts precomputed
+  const blobPts = (cx, cy, rx, ry, wobble = .35) => {
+    const pts = [], n = 11;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2, k = 1 - wobble / 2 + rnd(wobble);
+      pts.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]);
+    }
+    return pts;
+  };
+  const blobPath = (g, pts, ox = 0, oy = 0) => {
+    g.beginPath();
+    pts.forEach(([x, y], i) => {
+      const [nx, ny] = pts[(i + 1) % pts.length];
+      const mx = (x + nx) / 2 + ox, my = (y + ny) / 2 + oy;
+      if (!i) g.moveTo(mx, my); else g.quadraticCurveTo(x + ox, y + oy, mx, my);
+    });
+    g.closePath();
+  };
+  // fill a blob on colour (+ optionally roughness) at 9 wrap offsets = seamless
+  const blobFill = (g, r, w, h, pts, col, roughV = null, roughA = 1) => {
+    const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
+    const oxs = [0, ...(Math.min(...xs) < 0 ? [w] : []), ...(Math.max(...xs) > w ? [-w] : [])];
+    const oys = [0, ...(Math.min(...ys) < 0 ? [h] : []), ...(Math.max(...ys) > h ? [-h] : [])];
+    for (const ox of oxs) for (const oy of oys) {
+      g.fillStyle = col; blobPath(g, pts, ox, oy); g.fill();
+      if (r && roughV !== null) { roughFill(r, roughV, roughA); blobPath(r, pts, ox, oy); r.fill(); r.globalAlpha = 1; }
+    }
+  };
   const speckle = (g, w, h, n, cols, aMax = .5, sz = 2) => {
     for (let i = 0; i < n; i++) { g.globalAlpha = rnd(aMax); g.fillStyle = pick(cols); g.fillRect(rnd(w), rnd(h), rnd(sz) + 1, rnd(sz) + 1); }
     g.globalAlpha = 1;
   };
-  // soft blotch, drawn at 9 wrap offsets so tiles stay seamless
+  // soft blotch, wrap-drawn only where it crosses an edge (seamless tiles
+  // without paying 9 gradient fills for every interior blotch)
   const blotch = (g, w, h, x, y, r, col, a) => {
-    for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) {
+    const oxs = [0, ...(x - r < 0 ? [w] : []), ...(x + r > w ? [-w] : [])];
+    const oys = [0, ...(y - r < 0 ? [h] : []), ...(y + r > h ? [-h] : [])];
+    for (const ox of oxs) for (const oy of oys) {
       const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
       gr.addColorStop(0, col.replace('A', a)); gr.addColorStop(1, col.replace('A', 0));
       g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
@@ -70,6 +135,34 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
     let px = x, py = y, a = ang;
     for (let d = 0; d < len; d += 9) { a += rnd(-.55, .55); px += Math.cos(a) * 9; py += Math.sin(a) * 9; g.lineTo(px, py); }
     g.stroke(); g.lineWidth = 1;
+    if (len > 110 && rnd() < .75) crack(g, px, py, len * .38, a + rnd(.7, 1.5) * (rnd() < .5 ? -1 : 1), col, lw * .7);
+  };
+  // alligator (fatigue) cracking: jittered polygonal cell network in a patch
+  const alligator = (g, cx, cy, rad, col = 'rgba(20,20,20,.5)') => {
+    g.strokeStyle = col; g.lineWidth = 1.4;
+    const cell = rad / 3.2, pts = [];
+    for (let ix = -3; ix <= 3; ix++) { pts.push([]);
+      for (let iy = -3; iy <= 3; iy++)
+        pts[ix + 3].push([cx + ix * cell + rnd(-cell * .3, cell * .3), cy + iy * cell + rnd(-cell * .3, cell * .3)]);
+    }
+    for (let ix = 0; ix < 7; ix++) for (let iy = 0; iy < 7; iy++) {
+      const d = Math.hypot(pts[ix][iy][0] - cx, pts[ix][iy][1] - cy);
+      if (d > rad) continue;
+      if (ix < 6) { g.beginPath(); g.moveTo(...pts[ix][iy]); g.lineTo(...pts[ix + 1][iy]); g.stroke(); }
+      if (iy < 6) { g.beginPath(); g.moveTo(...pts[ix][iy]); g.lineTo(...pts[ix][iy + 1]); g.stroke(); }
+    }
+    g.lineWidth = 1;
+  };
+  // tar-snake crack seal: glossy black wavy ribbon (low roughness)
+  const tarSnake = (g, r, w, h, x, y, len, ang) => {
+    // one shared point list drawn to colour + roughness (margins keep it in-tile)
+    const pts = [[x, y]]; let px = x, py = y, a = ang;
+    for (let d = 0; d < len; d += 16) { a += rnd(-.5, .5); px += Math.cos(a) * 16; py += Math.sin(a) * 16; pts.push([px, py]); }
+    for (const [ctx, style] of [[g, 'rgba(16,16,18,.88)'], ...(r ? [[r, 'rgb(70,70,70)']] : [])]) {
+      ctx.strokeStyle = style; ctx.lineWidth = 7; ctx.lineCap = 'round';
+      ctx.beginPath(); pts.forEach(([qx, qy], i) => i ? ctx.lineTo(qx, qy) : ctx.moveTo(qx, qy)); ctx.stroke();
+      ctx.lineWidth = 1;
+    }
   };
   // erode painted canvas: asphalt-coloured chips + tyre scuffs (destination-out
   // only works on transparent decals; for opaque paint use chip colour instead)
@@ -89,132 +182,315 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
 
   // ---------- textures ----------
   // Patched, desaturated KL asphalt: grey-brown, aggregate, tar-seamed repair
-  // patches, oil stains, cracks, polished wheel tracks. Tile = 9 m (v1 UV).
-  function makeAsphaltTexture() {
-    return canvasTex(512, 512, (g, w, h) => {
+  // patches + utility trench, oil drips, alligator cracks, tar snakes,
+  // polished wheel tracks, subtle damp/puddle patches. Tile = 9 m (v1 UV).
+  // Colour + roughness in one pass: puddle ~.12, oil ~.35, polished ~.62,
+  // tar ~.3, dry asphalt ~.93 (roughnessMap green channel, material rough=1).
+  function makeAsphaltMaps() {
+    return pairedTex(1024, 1024, (g, r, w, h) => {
       g.fillStyle = '#666965'; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 26; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(50, 170),
+      for (let i = 0; i < 34; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(90, 320),
         pick(['rgba(112,110,102,A)', 'rgba(66,68,66,A)', 'rgba(92,88,78,A)', 'rgba(48,50,50,A)']), rnd(.12, .3).toFixed(2));
-      speckle(g, w, h, 15000, ['#4a4d4b', '#6e716c', '#83867e', '#353837', '#97998f'], .55, 2);
+      speckle(g, w, h, 30000, ['#4a4d4b', '#6e716c', '#83867e', '#353837', '#97998f'], .55, 2);
+      speckle(g, w, h, 2600, ['#a8aa9e', '#2e3030'], .6, 3); // coarse exposed aggregate
       // polished wheel tracks (two soft dark bands along V = travel dir)
-      for (const fx of [.27, .73]) blotch(g, w, h, w * fx, h / 2, w * .16, 'rgba(38,40,40,A)', .20);
-      // repair patches: darker rectangle, tar seam, slight sheen difference
+      for (const fx of [.27, .73]) {
+        blotch(g, w, h, w * fx, h / 2, w * .16, 'rgba(38,40,40,A)', .20);
+        blotch(r, w, h, w * fx, h / 2, w * .15, 'rgba(158,158,158,A)', .75);
+      }
+      // damp patches first (under patches/oil): dark halo + still puddle core
+      // with a pale sky rim on one side — subtle, post-rain KL, not a flood.
       for (let i = 0; i < 2; i++) {
-        const pw = rnd(70, 140), ph = rnd(55, 110), px = rnd(30, w - pw - 30), py = rnd(30, h - ph - 30);
-        g.fillStyle = pick(['rgba(56,58,58,.38)', 'rgba(70,69,64,.38)', 'rgba(82,80,74,.34)']);
-        g.fillRect(px, py, pw, ph);
-        speckle(g, pw, ph, 0, []); // (keeps rnd stream stable if edited)
-        g.save(); g.beginPath(); g.rect(px, py, pw, ph); g.clip();
-        g.translate(px, py); speckle(g, pw, ph, 1600, ['#333', '#5c5e5a', '#777a72'], .5, 2); g.restore();
-        g.strokeStyle = 'rgba(22,22,22,.6)'; g.lineWidth = 4; g.strokeRect(px, py, pw, ph); g.lineWidth = 1;
+        const cx = rnd(w * .18, w * .82), cy = rnd(h * .18, h * .82);
+        const rx = rnd(56, 116), ry = rx * rnd(.45, .7);
+        blobFill(g, r, w, h, blobPts(cx, cy, rx * 1.45, ry * 1.5, .4), 'rgba(42,46,47,.3)', 120, .55);
+        const core = blobPts(cx, cy, rx, ry, .38);
+        blobFill(g, r, w, h, core, 'rgba(56,63,68,.42)', 34, .92);
+        g.strokeStyle = 'rgba(190,205,215,.13)'; g.lineWidth = 3; // sky rim
+        blobPath(g, core.map(([x, y]) => [x - 3, y - 4])); g.stroke(); g.lineWidth = 1;
+        blotch(g, w, h, cx - rx * .3, cy - ry * .3, rx * .55, 'rgba(165,182,194,A)', .1);
       }
-      // oil stains
-      for (let i = 0; i < 5; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(14, 40), 'rgba(14,14,16,A)', rnd(.22, .42).toFixed(2));
-      for (let i = 0; i < 6; i++) crack(g, rnd(w), rnd(h), rnd(60, 190), rnd(6.3));
-      // faded old paint ghost
-      g.fillStyle = 'rgba(220,215,190,.10)'; g.fillRect(w * .48, 0, 7, h);
-    });
+      // repair patches: irregular quad, tar seam, own aggregate + age tint.
+      // One newer (near-black), one older (grey, alligator-cracked), plus a
+      // long utility trench strip across the tile.
+      const patch = (px, py, pw, ph, tint, roughV, cracked, flat = false) => {
+        const j = () => flat ? 0 : rnd(-14, 14); // flat = trench, seams wrap cleanly
+        const pts = [[px + j(), py + j()], [px + pw + j(), py + j()],
+                     [px + pw + j(), py + ph + j()], [px + j(), py + ph + j()]];
+        const path = ctx => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); };
+        g.fillStyle = tint; path(g); g.fill();
+        roughFill(r, roughV); path(r); r.fill(); r.globalAlpha = 1;
+        g.save(); path(g); g.clip();
+        g.translate(px, py); speckle(g, pw, ph, 3200, ['#2c2e2e', '#5c5e5a', '#777a72'], .5, 2); g.restore();
+        g.strokeStyle = 'rgba(20,20,20,.72)'; g.lineWidth = 7; path(g); g.stroke(); // tar seam
+        g.strokeStyle = 'rgba(150,148,138,.28)'; g.lineWidth = 2; // seam highlight / squeeze-out
+        g.save(); g.translate(3, 3); path(g); g.stroke(); g.restore(); g.lineWidth = 1;
+        if (cracked) alligator(g, px + pw / 2, py + ph / 2, Math.min(pw, ph) * .42);
+        crack(g, px + rnd(pw), py, ph * .8, Math.PI / 2 + rnd(-.3, .3), 'rgba(18,18,18,.5)', 2);
+      };
+      patch(rnd(60, 300), rnd(60, 300), rnd(170, 280), rnd(120, 210), 'rgba(44,46,47,.62)', 218, false);
+      patch(rnd(560, 760), rnd(540, 760), rnd(180, 260), rnd(130, 200), 'rgba(84,82,75,.5)', 238, true);
+      patch(-20, rnd(430, 560), w + 40, rnd(64, 92), 'rgba(52,54,53,.55)', 226, false, true); // trench
+      // oil: elongated drip trails along travel + blot core + faint sheen edge
+      for (let i = 0; i < 6; i++) {
+        const cx = rnd(w * .1, w * .9), cy = rnd(h * .1, h * .9);
+        blobFill(g, r, w, h, blobPts(cx, cy, rnd(18, 42), rnd(46, 110), .45), 'rgba(13,13,16,.5)', 92, .8);
+        blotch(g, w, h, cx, cy, rnd(20, 44), 'rgba(10,10,13,A)', rnd(.3, .48).toFixed(2));
+        g.strokeStyle = 'rgba(120,110,150,.16)'; g.lineWidth = 3; // iridescent edge, barely there
+        g.beginPath(); g.ellipse(cx, cy, rnd(26, 48), rnd(40, 70), 0, rnd(6.3), rnd(6.3) + 1.6); g.stroke(); g.lineWidth = 1;
+      }
+      for (let i = 0; i < 7; i++) crack(g, rnd(80, w - 80), rnd(80, h - 80), rnd(110, 340), rnd(6.3), 'rgba(18,18,18,.55)', 2.4);
+      alligator(g, rnd(200, 820), rnd(200, 820), rnd(70, 120));
+      tarSnake(g, r, w, h, rnd(120, 400), rnd(650, 900), rnd(220, 380), rnd(-.5, .5));
+      tarSnake(g, r, w, h, rnd(600, 880), rnd(120, 320), rnd(180, 300), rnd(2.6, 3.6));
+      // faded old paint ghost + a second, offset ghost (re-marked lane)
+      g.fillStyle = 'rgba(220,215,190,.10)'; g.fillRect(w * .48, 0, 12, h);
+      g.fillStyle = 'rgba(220,215,190,.06)'; g.fillRect(w * .48 + 34, 0, 12, h);
+      // kerb-side grit / leaf litter speckle bands at tile V edges
+      for (const fy of [.02, .98]) for (let i = 0; i < 500; i++) {
+        g.globalAlpha = rnd(.15, .5); g.fillStyle = pick(['#6e5c3a', '#55663c', '#8a7a52', '#3c3a34']);
+        g.fillRect(rnd(w), h * fy + rnd(-16, 16), rnd(2, 6), rnd(1, 3));
+      }
+      g.globalAlpha = 1;
+    }, { baseRough: 238 });
   }
-  // Narrow KL sidewalk concrete: 2 slabs/tile (tile = 4 m in v1 pave UV),
-  // per-slab tint shift, joints, moss, stains, cracks, kerb grime at foot.
-  function makePavingTexture() {
-    return canvasTex(256, 256, (g, w, h) => {
+  const makeAsphaltTexture = () => makeAsphaltMaps().map;
+  // Narrow KL sidewalk concrete: 2x2 slabs/tile (tile = 4 m in v1 pave UV),
+  // per-slab tint incl. one newer replacement slab + one sunken/stained slab,
+  // lifted-edge shadow, joints with moss, gum spots, leaf stains, damp patch
+  // (low roughness), cracks, kerb grime at foot.
+  function makePavingMaps() {
+    return pairedTex(512, 512, (g, r, w, h) => {
       g.fillStyle = '#a89f8f'; g.fillRect(0, 0, w, h);
+      const slabTints = ['rgba(255,250,235,.13)', 'rgba(70,64,52,.16)', // newer / sunken
+                         'rgba(120,110,92,.14)', 'rgba(96,92,80,.10)'];
       for (let ix = 0; ix < 2; ix++) for (let iy = 0; iy < 2; iy++) {
-        g.fillStyle = pick(['rgba(255,250,235,.10)', 'rgba(70,64,52,.12)', 'rgba(120,110,92,.14)', 'rgba(0,0,0,0)']);
-        g.fillRect(ix * 128, iy * 128, 128, 128);
+        g.fillStyle = slabTints[ix + iy * 2];
+        g.fillRect(ix * 256, iy * 256, 256, 256);
+        roughFill(r, [226, 244, 236, 232][ix + iy * 2]); r.fillRect(ix * 256, iy * 256, 256, 256); r.globalAlpha = 1;
       }
-      for (let i = 0; i < 14; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(24, 80),
+      // replacement slab reads newer: cleaner speckle + sharper edge highlight
+      g.save(); g.beginPath(); g.rect(0, 0, 256, 256); g.clip();
+      speckle(g, 256, 256, 2600, ['#c9c0aa', '#9a927c'], .45, 2); g.restore();
+      g.strokeStyle = 'rgba(255,252,240,.5)'; g.lineWidth = 3; g.strokeRect(2, 2, 252, 252); g.lineWidth = 1;
+      // sunken slab: pooled damp sheen in its low corner
+      blobFill(g, r, w, h, blobPts(384, 150, 105, 70, .4), 'rgba(62,66,60,.38)', 105, .6);
+      blotch(g, w, h, 360, 130, 70, 'rgba(175,190,200,A)', .12);
+      for (let i = 0; i < 20; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(40, 150),
         pick(['rgba(84,78,64,A)', 'rgba(140,132,112,A)', 'rgba(70,84,54,A)']), rnd(.1, .26).toFixed(2));
-      speckle(g, w, h, 6500, ['#8f8674', '#beb4a0', '#7a7260', '#cfc6b2'], .5, 2);
-      g.strokeStyle = 'rgba(62,58,48,.9)'; g.lineWidth = 4;
+      speckle(g, w, h, 15000, ['#8f8674', '#beb4a0', '#7a7260', '#cfc6b2'], .5, 2);
+      // chewing-gum spots + leaf stains (the KL sidewalk signature)
+      for (let i = 0; i < 46; i++) {
+        g.fillStyle = pick(['rgba(52,50,48,.75)', 'rgba(70,68,64,.7)', 'rgba(38,38,38,.8)']);
+        g.beginPath(); g.ellipse(rnd(w), rnd(h), rnd(2.5, 6), rnd(2, 4.5), rnd(3), 0, 7); g.fill();
+      }
+      for (let i = 0; i < 12; i++) { // brown leaf-print stains
+        g.fillStyle = pick(['rgba(110,84,44,.35)', 'rgba(88,96,52,.32)']);
+        g.beginPath(); g.ellipse(rnd(w), rnd(h), rnd(7, 15), rnd(3, 6), rnd(3), 0, 7); g.fill();
+      }
+      // joints: dark groove + moss creeping along it + lifted-edge shadow
+      g.strokeStyle = 'rgba(62,58,48,.92)'; g.lineWidth = 7;
       for (let i = 0; i <= 2; i++) {
-        g.beginPath(); g.moveTo(i * 128, 0); g.lineTo(i * 128, h); g.stroke();
-        g.beginPath(); g.moveTo(0, i * 128); g.lineTo(w, i * 128); g.stroke();
+        g.beginPath(); g.moveTo(i * 256, 0); g.lineTo(i * 256, h); g.stroke();
+        g.beginPath(); g.moveTo(0, i * 256); g.lineTo(w, i * 256); g.stroke();
       }
       g.lineWidth = 1;
-      for (let i = 0; i < 4; i++) crack(g, rnd(w), rnd(h), rnd(40, 120), rnd(6.3), 'rgba(50,46,38,.5)', 1.3);
-      const gr = g.createLinearGradient(0, h - 34, 0, h); // grime/moss at kerb foot
-      gr.addColorStop(0, 'rgba(40,44,32,0)'); gr.addColorStop(1, 'rgba(40,44,32,.5)');
-      g.fillStyle = gr; g.fillRect(0, h - 34, w, 34);
-    });
+      for (let i = 0; i < 260; i++) { // moss in joints
+        const onV = rnd() < .5, at = pick([0, 256, 512]) + rnd(-7, 7), along = rnd(w);
+        g.globalAlpha = rnd(.25, .7); g.fillStyle = pick(['#4c6038', '#5f7442', '#3c4c2e']);
+        g.fillRect(onV ? at : along, onV ? along : at, rnd(2, 7), rnd(2, 5));
+      }
+      g.globalAlpha = 1;
+      g.fillStyle = 'rgba(40,38,32,.4)'; g.fillRect(256, 256, 256, 9); // lifted slab shadow lip
+      g.fillStyle = 'rgba(255,252,240,.35)'; g.fillRect(256, 247, 256, 5);
+      for (let i = 0; i < 6; i++) crack(g, rnd(40, w - 40), rnd(40, h - 40), rnd(70, 220), rnd(6.3), 'rgba(50,46,38,.55)', 2);
+      // corner chip on one slab
+      g.fillStyle = 'rgba(88,82,70,.9)'; g.beginPath();
+      g.moveTo(512, 470); g.lineTo(512, 512); g.lineTo(466, 512); g.closePath(); g.fill();
+      speckle(g, w, h, 0, []); // (keeps rnd stream stable if edited)
+      const gr = g.createLinearGradient(0, h - 64, 0, h); // grime/moss at kerb foot
+      gr.addColorStop(0, 'rgba(40,44,32,0)'); gr.addColorStop(1, 'rgba(40,44,32,.52)');
+      g.fillStyle = gr; g.fillRect(0, h - 64, w, 64);
+      const rr = r.createLinearGradient(0, h - 64, 0, h); // damp foot = smoother
+      rr.addColorStop(0, 'rgba(150,150,150,0)'); rr.addColorStop(1, 'rgba(150,150,150,.55)');
+      r.fillStyle = rr; r.fillRect(0, h - 64, w, 64);
+    }, { baseRough: 236 });
   }
-  // Pavilion / KLCC stone pavers: big granite tiles, subtle warm/cool checker.
-  function makeStonePaverTexture() {
-    return canvasTex(512, 512, (g, w, h) => {
+  const makePavingTexture = () => makePavingMaps().map;
+  // Pavilion / KLCC stone pavers: big granite tiles, subtle warm/cool checker,
+  // damp streaks + gum + polished traffic sheen (roughness variation).
+  function makeStonePaverMaps() {
+    return pairedTex(512, 512, (g, r, w, h) => {
       const tones = ['#b6b0a2', '#aca596', '#bcb6a8', '#a8a294'];
       for (let ix = 0; ix < 2; ix++) for (let iy = 0; iy < 2; iy++) {
         g.fillStyle = tones[(ix + iy * 2 + ((ix + iy) % 2)) % 4];
         g.fillRect(ix * 256, iy * 256, 256, 256);
+        roughFill(r, 128 + ((ix + iy) % 2) * 26); r.fillRect(ix * 256, iy * 256, 256, 256); r.globalAlpha = 1;
       }
       speckle(g, w, h, 22000, ['#8b8474', '#d6cfbe', '#6f6a5e', '#e8e2d2', '#57534a'], .5, 2);
       for (let i = 0; i < 10; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(40, 120), 'rgba(90,84,70,A)', .12);
+      for (let i = 0; i < 4; i++) { // damp streaks running to a joint
+        const x = rnd(w); blobFill(g, r, w, h, blobPts(x, rnd(h), rnd(22, 44), rnd(80, 150), .3),
+          'rgba(74,78,72,.3)', 72, .6);
+      }
+      for (let i = 0; i < 22; i++) {
+        g.fillStyle = 'rgba(50,48,46,.7)';
+        g.beginPath(); g.ellipse(rnd(w), rnd(h), rnd(2.5, 5.5), rnd(2, 4), rnd(3), 0, 7); g.fill();
+      }
       g.strokeStyle = 'rgba(66,62,54,.95)'; g.lineWidth = 5;
       for (let i = 0; i <= 2; i++) {
         g.beginPath(); g.moveTo(i * 256, 0); g.lineTo(i * 256, h); g.stroke();
         g.beginPath(); g.moveTo(0, i * 256); g.lineTo(w, i * 256); g.stroke();
       }
       g.lineWidth = 1;
-    });
+    }, { baseRough: 140 });
   }
-  // Black/white kerb blocks: tile = 1 white + 1 black block (1.2 m), chipped
-  // paint, black scuffs on white, white scrape on black, grime at foot.
-  function makeKerbTexture() {
-    return canvasTex(256, 64, (g, w, h) => {
-      g.fillStyle = '#e9e7de'; g.fillRect(0, 0, w / 2, h);
-      g.fillStyle = '#23252a'; g.fillRect(w / 2, 0, w / 2, h);
-      speckle(g, w, h, 1400, ['#8a877c', '#55534c', '#c9c5b8'], .45, 2);
-      for (let i = 0; i < 16; i++) { // tyre scuffs / scrapes
-        g.fillStyle = i % 2 ? 'rgba(20,20,22,.5)' : 'rgba(215,212,200,.4)';
-        g.fillRect(rnd(w), rnd(h * .35, h * .8), rnd(10, 46), rnd(2, 6));
+  const makeStonePaverTexture = () => makeStonePaverMaps().map;
+  // Black/white kerb blocks: tile = 2 white + 2 black blocks (2.4 m, .6 m
+  // each) so repaint/fade/chips vary block to block instead of every repeat:
+  // one fresh white, one faded white, one deep black, one greyed black;
+  // concrete chips, vertical cracks, moss + grime at foot, worn top edge.
+  function makeKerbMaps() {
+    return pairedTex(512, 128, (g, r, w, h) => {
+      const blocks = [ // [colour, roughV] white, black, white, black
+        ['#efede4', 178], ['#22242a', 196], ['#d9d5c6', 224], ['#3a3d42', 232]];
+      blocks.forEach(([col, rv], i) => {
+        g.fillStyle = col; g.fillRect(i * 128, 0, 128, h);
+        roughFill(r, rv); r.fillRect(i * 128, 0, 128, h); r.globalAlpha = 1;
+      });
+      speckle(g, w, h, 3200, ['#8a877c', '#55534c', '#c9c5b8'], .45, 2);
+      for (let i = 0; i < 34; i++) { // tyre scuffs / scrapes
+        g.fillStyle = i % 2 ? 'rgba(20,20,22,.34)' : 'rgba(215,212,200,.3)';
+        g.fillRect(rnd(w), rnd(h * .3, h * .82), rnd(12, 54), rnd(2, 6));
       }
-      g.fillStyle = 'rgba(30,30,28,.55)'; g.fillRect(w / 2 - 2, 0, 4, h); // block joint
-      const gr = g.createLinearGradient(0, h - 18, 0, h);
-      gr.addColorStop(0, 'rgba(35,34,28,0)'); gr.addColorStop(1, 'rgba(35,34,28,.65)');
-      g.fillStyle = gr; g.fillRect(0, h - 18, w, 18);
-      g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, 0, w, 4); // worn top edge
-    });
+      for (let i = 0; i < 26; i++) { // paint chips exposing grey concrete
+        const x = rnd(w), y = rnd(h * .15, h * .9);
+        g.fillStyle = pick(['rgba(140,136,124,.95)', 'rgba(116,112,100,.95)']);
+        g.beginPath(); g.ellipse(x, y, rnd(2.5, 8), rnd(1.8, 4.5), rnd(3), 0, 7); g.fill();
+        roughFill(r, 246); r.beginPath(); r.ellipse(x, y, 7, 4, 0, 0, 7); r.fill(); r.globalAlpha = 1;
+      }
+      for (let i = 0; i < 4; i++) // vertical hairline cracks
+        crack(g, rnd(w), 4, h * rnd(.5, .95), Math.PI / 2 + rnd(-.16, .16), 'rgba(34,34,32,.6)', 2);
+      for (let i = 0; i < 4; i++) { // block joints
+        g.fillStyle = 'rgba(28,28,26,.6)'; g.fillRect(i * 128 - 3, 0, 6, h);
+        g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(i * 128 + 3, 0, 2, h);
+      }
+      for (let i = 0; i < 90; i++) { // moss at foot
+        g.globalAlpha = rnd(.2, .65); g.fillStyle = pick(['#4c6038', '#3c4c2e', '#5f7442']);
+        g.fillRect(rnd(w), h - rnd(4, 26), rnd(3, 10), rnd(2, 5));
+      }
+      g.globalAlpha = 1;
+      const gr = g.createLinearGradient(0, h - 36, 0, h);
+      gr.addColorStop(0, 'rgba(35,34,28,0)'); gr.addColorStop(1, 'rgba(35,34,28,.68)');
+      g.fillStyle = gr; g.fillRect(0, h - 36, w, 36);
+      const rr = r.createLinearGradient(0, h - 36, 0, h); // damp foot
+      rr.addColorStop(0, 'rgba(140,140,140,0)'); rr.addColorStop(1, 'rgba(140,140,140,.5)');
+      r.fillStyle = rr; r.fillRect(0, h - 36, w, 36);
+      g.fillStyle = 'rgba(255,255,255,.32)'; g.fillRect(0, 0, w, 6); // worn top edge
+      g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, 6, w, 4);
+    }, { baseRough: 210 });
   }
-  // Tactile paving (yellow, dot grid), worn + dirty between studs.
+  const makeKerbTexture = () => makeKerbMaps().map;
+  // Tactile paving (yellow, dot grid), worn + dirty between studs: a few
+  // studs flattened/missing (dark socket), some polished bright by shoes,
+  // cracked tile corner, grime wash. One tile repeats along the strip, so
+  // wear is kept sparse — it must not read as a pattern at distance.
   function makeTactileTexture() {
     return canvasTex(128, 128, (g, w, h) => {
       g.fillStyle = '#bb9a48'; g.fillRect(0, 0, w, h);
       speckle(g, w, h, 1600, ['#a8842e', '#dec06a', '#6e5c34'], .5, 2);
+      for (let i = 0; i < 7; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(18, 46), 'rgba(84,70,38,A)', .3);
       for (let ix = 0; ix < 5; ix++) for (let iy = 0; iy < 5; iy++) {
-        const x = 14 + ix * 25, y = 14 + iy * 25;
+        const x = 14 + ix * 25, y = 14 + iy * 25, hsh = hash(ix * 7.3, iy * 3.1);
+        if (hsh < .1) { // missing stud: dark socket ring
+          g.fillStyle = 'rgba(58,46,20,.9)'; g.beginPath(); g.arc(x, y, 7.5, 0, 7); g.fill();
+          g.fillStyle = 'rgba(30,24,12,.9)'; g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fill();
+          continue;
+        }
+        const flat = hsh > .82; // shoe-polished / flattened
         g.fillStyle = 'rgba(70,54,18,.55)'; g.beginPath(); g.arc(x + 2, y + 3, 8, 0, 7); g.fill();
         const gr = g.createRadialGradient(x - 3, y - 3, 1, x, y, 8);
-        gr.addColorStop(0, '#f0d078'); gr.addColorStop(1, '#b28c2c');
-        g.fillStyle = gr; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill();
+        gr.addColorStop(0, flat ? '#f6dc8e' : '#f0d078'); gr.addColorStop(1, flat ? '#c39c3c' : '#b28c2c');
+        g.fillStyle = gr; g.beginPath(); g.arc(x, y, flat ? 8.6 : 8, 0, 7); g.fill();
+        if (flat) { g.fillStyle = 'rgba(255,244,200,.55)'; g.beginPath(); g.arc(x - 1, y - 1, 3.4, 0, 7); g.fill(); }
+      }
+      crack(g, 6, h - 8, 74, -.7, 'rgba(80,64,24,.65)', 2); // cracked corner
+      g.strokeStyle = 'rgba(80,64,24,.8)'; g.lineWidth = 3; g.strokeRect(0, 0, w, h); g.lineWidth = 1;
+    });
+  }
+  // Directional tactile bars (guiding path variant, additive round 2).
+  function makeTactileBarTexture() {
+    return canvasTex(128, 128, (g, w, h) => {
+      g.fillStyle = '#b79544'; g.fillRect(0, 0, w, h);
+      speckle(g, w, h, 1500, ['#a8842e', '#dec06a', '#6e5c34'], .5, 2);
+      for (let i = 0; i < 6; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(16, 42), 'rgba(84,70,38,A)', .3);
+      for (let ix = 0; ix < 4; ix++) {
+        const x = 18 + ix * 32;
+        g.fillStyle = 'rgba(70,54,18,.55)'; g.fillRect(x - 5, 8, 15, h - 12);
+        const gr = g.createLinearGradient(x - 7, 0, x + 7, 0);
+        gr.addColorStop(0, '#a8842e'); gr.addColorStop(.45, '#f0d078'); gr.addColorStop(1, '#9a7828');
+        g.fillStyle = gr; g.fillRect(x - 7, 6, 14, h - 12);
+        if (ix === 2) { g.fillStyle = 'rgba(90,72,30,.85)'; g.fillRect(x - 7, 52, 14, 26); } // worn-through bar
       }
       g.strokeStyle = 'rgba(80,64,24,.8)'; g.lineWidth = 3; g.strokeRect(0, 0, w, h); g.lineWidth = 1;
     });
   }
-  // Open steel drain grate: dark slot recess, bars, rust, trapped leaves.
+  // Open steel drain grate: dark slot recess with standing-water glints,
+  // silt banked at one end, bars (one bent/missing), rust, trapped leaves.
   function makeDrainGrateTexture() {
     return canvasTex(256, 128, (g, w, h) => {
-      g.fillStyle = '#17181a'; g.fillRect(0, 0, w, h);
-      g.fillStyle = '#3d4046'; g.fillRect(0, 0, w, 12); g.fillRect(0, h - 12, w, 12);
-      for (let x = 8; x < w; x += 26) {
-        const gr = g.createLinearGradient(x, 0, x + 13, 0);
-        gr.addColorStop(0, '#5a5f66'); gr.addColorStop(.5, '#83898f'); gr.addColorStop(1, '#43474d');
-        g.fillStyle = gr; g.fillRect(x, 8, 13, h - 16);
+      g.fillStyle = '#141517'; g.fillRect(0, 0, w, h);
+      // standing water in the channel: blue-grey sheen streaks between bars
+      for (let i = 0; i < 9; i++) {
+        g.fillStyle = `rgba(120,145,160,${rnd(.14, .34).toFixed(2)})`;
+        g.fillRect(rnd(w * .7), rnd(16, h - 30), rnd(30, 90), rnd(3, 8));
       }
-      speckle(g, w, h, 900, ['#7a4a28', '#93582e', '#2c2e30'], .55, 3); // rust
-      for (let i = 0; i < 12; i++) { g.fillStyle = pick(['rgba(96,110,52,.8)', 'rgba(122,96,44,.8)']); g.beginPath(); g.ellipse(rnd(w), rnd(h), rnd(4, 10), rnd(2, 5), rnd(3), 0, 7); g.fill(); }
+      g.fillStyle = '#3d4046'; g.fillRect(0, 0, w, 12); g.fillRect(0, h - 12, w, 12);
+      let bar = 0;
+      for (let x = 8; x < w; x += 26, bar++) {
+        if (bar === 6) continue; // missing bar — dark gap
+        const bend = bar === 3 ? 5 : 0;
+        const gr = g.createLinearGradient(x, 0, x + 13, 0);
+        gr.addColorStop(0, '#5a5f66'); gr.addColorStop(.5, '#8b9198'); gr.addColorStop(1, '#43474d');
+        g.fillStyle = gr;
+        g.beginPath(); g.moveTo(x, 8); g.lineTo(x + 13, 8);
+        g.lineTo(x + 13 + bend, h - 8); g.lineTo(x + bend, h - 8); g.closePath(); g.fill();
+      }
+      // silt / sand banked against the downstream end
+      blobFill(g, null, w, h, blobPts(w - 26, h / 2, 44, h * .44, .4), 'rgba(112,96,70,.66)');
+      speckle(g, w, h, 1100, ['#7a4a28', '#93582e', '#2c2e30', '#8a7a58'], .55, 3); // rust + grit
+      for (let i = 0; i < 14; i++) { g.fillStyle = pick(['rgba(96,110,52,.8)', 'rgba(122,96,44,.8)', 'rgba(70,84,44,.8)']); g.beginPath(); g.ellipse(rnd(w), rnd(h), rnd(4, 10), rnd(2, 5), rnd(3), 0, 7); g.fill(); }
       g.strokeStyle = 'rgba(0,0,0,.8)'; g.lineWidth = 6; g.strokeRect(0, 0, w, h); g.lineWidth = 1;
     });
   }
-  // Covered monsoon-drain slab (sidewalk edge): concrete slab, slot holes.
+  // Covered monsoon-drain slab (sidewalk edge): concrete slab, slot holes
+  // with water glint, one slot choked with leaves, lifting-eye, broken
+  // corner, moss, hairline crack. Repeats every 1.2 m along the run.
   function makeDrainCoverTexture() {
     return canvasTex(256, 128, (g, w, h) => {
       g.fillStyle = '#96907f'; g.fillRect(0, 0, w, h);
-      speckle(g, w, h, 3200, ['#7d7766', '#b0aa98', '#655f4f'], .5, 2);
-      for (let i = 0; i < 8; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(20, 60), 'rgba(60,66,44,A)', .22);
+      g.fillStyle = 'rgba(255,250,235,.08)'; g.fillRect(0, 0, w / 2, h); // half newer
+      speckle(g, w, h, 3400, ['#7d7766', '#b0aa98', '#655f4f'], .5, 2);
+      for (let i = 0; i < 9; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(20, 60), 'rgba(60,66,44,A)', .24);
+      blobFill(g, null, w, h, blobPts(rnd(60, 190), rnd(34, 94), rnd(36, 62), rnd(18, 30), .4),
+        'rgba(58,64,62,.4)'); // damp sheen patch
+      let slot = 0;
       for (let x = 26; x < w; x += 52) for (const y of [h * .3, h * .7]) {
-        g.fillStyle = '#141517'; g.beginPath(); g.ellipse(x, y, 17, 8, 0, 0, 7); g.fill();
-        g.strokeStyle = 'rgba(220,216,200,.35)'; g.stroke();
+        slot++;
+        g.fillStyle = '#101112'; g.beginPath(); g.ellipse(x, y, 17, 8, 0, 0, 7); g.fill();
+        if (slot === 5) { // leaf-choked slot
+          for (let i = 0; i < 7; i++) { g.fillStyle = pick(['rgba(96,110,52,.9)', 'rgba(122,96,44,.9)']);
+            g.beginPath(); g.ellipse(x + rnd(-11, 11), y + rnd(-4, 4), rnd(4, 8), rnd(2, 4), rnd(3), 0, 7); g.fill(); }
+        } else { // water glint along slot floor
+          g.strokeStyle = 'rgba(150,175,190,.55)'; g.lineWidth = 2.4;
+          g.beginPath(); g.moveTo(x - 11, y + 2.5); g.lineTo(x + rnd(2, 12), y + 2.5); g.stroke(); g.lineWidth = 1;
+        }
+        g.strokeStyle = 'rgba(220,216,200,.35)'; g.beginPath(); g.ellipse(x, y, 17, 8, 0, 0, 7); g.stroke();
       }
+      g.fillStyle = '#3c3a34'; g.beginPath(); g.arc(w / 2, h / 2, 6, 0, 7); g.fill(); // lifting eye
+      g.strokeStyle = 'rgba(220,216,200,.4)'; g.beginPath(); g.arc(w / 2, h / 2, 6, 0, 7); g.stroke();
+      g.fillStyle = 'rgba(84,80,68,.95)'; g.beginPath(); // broken corner
+      g.moveTo(0, h); g.lineTo(0, h - 26); g.lineTo(34, h); g.closePath(); g.fill();
       g.strokeStyle = 'rgba(52,50,42,.95)'; g.lineWidth = 6; g.strokeRect(0, 0, w, h); g.lineWidth = 1;
       crack(g, rnd(w), 0, 90, 1.4, 'rgba(46,44,38,.55)', 1.4);
     });
@@ -240,30 +516,75 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
       g.lineWidth = 1;
     }, { repeat: false });
   }
-  // Red bus / no-waiting lane surface: desaturated worn red, faded yellow
-  // boundary line baked at v=1 edge, tyre polish, patches showing through.
-  function makeBusLaneTexture() {
-    return canvasTex(256, 256, (g, w, h) => {
+  // Red bus / no-waiting lane surface: desaturated worn red, asphalt patches
+  // showing through, tyre polish, oil + damp sheen, faded yellow boundary
+  // line baked at v=1 edge with a ghost of its previous position.
+  function makeBusLaneMaps() {
+    return pairedTex(512, 512, (g, r, w, h) => {
       g.fillStyle = '#8e3a32'; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 18; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(36, 120),
+      for (let i = 0; i < 26; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(60, 220),
         pick(['rgba(120,52,44,A)', 'rgba(92,84,76,A)', 'rgba(64,60,56,A)']), rnd(.15, .35).toFixed(2));
-      speckle(g, w, h, 9000, ['#74302a', '#a5503f', '#5c564e', '#3c3a36'], .5, 2);
-      for (const fx of [.3, .7]) blotch(g, w, h, w * fx, h / 2, w * .15, 'rgba(34,32,30,A)', .22);
-      g.fillStyle = 'rgba(226,184,64,.85)'; g.fillRect(0, 0, w, 11); // boundary line
-      erode(g, w, 14, .5, '#5c564e');
-    });
+      speckle(g, w, h, 20000, ['#74302a', '#a5503f', '#5c564e', '#3c3a36'], .5, 2);
+      for (const fx of [.3, .7]) {
+        blotch(g, w, h, w * fx, h / 2, w * .15, 'rgba(34,32,30,A)', .24);
+        blotch(r, w, h, w * fx, h / 2, w * .14, 'rgba(150,150,150,A)', .7);
+      }
+      // repair patch where red coat has gone entirely
+      const px = rnd(60, 300), py = rnd(120, 340), pw = rnd(130, 210), ph = rnd(90, 150);
+      g.fillStyle = 'rgba(58,59,58,.72)'; g.fillRect(px, py, pw, ph);
+      roughFill(r, 232); r.fillRect(px, py, pw, ph); r.globalAlpha = 1;
+      g.save(); g.beginPath(); g.rect(px, py, pw, ph); g.clip();
+      g.translate(px, py); speckle(g, pw, ph, 2400, ['#333', '#5c5e5a', '#777a72'], .5, 2); g.restore();
+      g.strokeStyle = 'rgba(22,22,22,.6)'; g.lineWidth = 6; g.strokeRect(px, py, pw, ph); g.lineWidth = 1;
+      // damp patch + oil near the kerb side (v low = kerb in v1 bus UV)
+      blobFill(g, r, w, h, blobPts(rnd(120, 390), h * .16, rnd(70, 120), rnd(34, 54), .4),
+        'rgba(46,54,60,.42)', 46, .8);
+      blobFill(g, r, w, h, blobPts(rnd(80, 430), rnd(180, 430), rnd(20, 40), rnd(44, 90), .45),
+        'rgba(14,13,15,.5)', 92, .8);
+      for (let i = 0; i < 4; i++) crack(g, rnd(50, w - 50), rnd(50, h - 50), rnd(80, 220), rnd(6.3), 'rgba(40,34,30,.5)', 2);
+      g.fillStyle = 'rgba(226,184,64,.28)'; g.fillRect(0, 30, w, 9); // ghost boundary line
+      g.fillStyle = 'rgba(226,184,64,.85)'; g.fillRect(0, 0, w, 20); // boundary line
+      erode(g, w, 26, .9, '#5c564e');
+    }, { baseRough: 234 });
   }
+  const makeBusLaneTexture = () => makeBusLaneMaps().map;
   // Worn road paint (opaque): zebra stripes / box hatch / dashes / stop line.
-  // UV 0..1 per stripe/dash, or u = len/3 for continuous lines.
-  function makePaintTexture(base, fleck) {
-    return canvasTex(256, 256, (g, w, h) => {
+  // UV 0..1 per stripe/dash, or u = len/3 for continuous lines. Round 2:
+  // longitudinal tyre-wear bands, dirt film, edge-concentrated chipping and a
+  // faint offset ghost layer; intact paint slightly glossy, chips matte.
+  function makePaintMaps(base, fleck) {
+    return pairedTex(256, 256, (g, r, w, h) => {
       g.fillStyle = base; g.fillRect(0, 0, w, h);
+      roughFill(r, 196); r.fillRect(0, 0, w, h); r.globalAlpha = 1;
       for (let i = 0; i < 12; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(30, 100), fleck, rnd(.1, .3).toFixed(2));
+      // dirt film settling in the low spots
+      for (let i = 0; i < 9; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(36, 96), 'rgba(74,70,58,A)', rnd(.12, .26).toFixed(2));
       speckle(g, w, h, 2600, ['#5b5e5c', '#3f4240', '#777a72'], .5, 3);
+      // tyre-polish bands along U (travel for dashes/zebra bars): darker +
+      // smoother where tyres run, paint surviving brighter between them
+      for (const fy of [.3, .7]) {
+        blotch(g, w, h, w / 2, h * fy, w * .34, 'rgba(48,48,46,A)', .2);
+        blotch(r, w, h, w / 2, h * fy, w * .3, 'rgba(150,150,150,A)', .55);
+      }
       erode(g, w, h, 1.6, '#4c4f4d');
+      // chipping concentrated at the long edges (paint fails at edges first)
+      for (let i = 0; i < 700; i++) {
+        const edge = rnd() < .5 ? rnd(16) : h - rnd(16);
+        g.globalAlpha = rnd(.3, .9); g.fillStyle = pick(['#4c4f4d', '#3c3f3d', '#5e615c']);
+        g.fillRect(rnd(w), edge, rnd(2, 9), rnd(1, 4));
+        roughFill(r, 246, .8); r.fillRect(rnd(w), edge, 5, 3); r.globalAlpha = 1;
+      }
+      g.globalAlpha = 1;
       for (let i = 0; i < 5; i++) crack(g, rnd(w), rnd(h), rnd(40, 110), rnd(6.3), 'rgba(60,58,50,.45)', 1.2);
-    });
+      // scuffed black tyre arcs over the paint
+      g.strokeStyle = 'rgba(30,30,30,.34)'; g.lineWidth = 5;
+      for (let i = 0; i < 4; i++) {
+        g.beginPath(); g.arc(rnd(w), rnd(h), rnd(50, 130), rnd(6.3), rnd(6.3) + rnd(.5, 1.2)); g.stroke();
+      }
+      g.lineWidth = 1;
+    }, { baseRough: 210 });
   }
+  const makePaintTexture = (base, fleck) => makePaintMaps(base, fleck).map;
   // Transparent worn-paint decal canvas (arrows / lettering / names): paint
   // drawn by callback, then chipped away so asphalt shows through.
   function paintDecalTex(w, h, draw, wear = 1) {
@@ -317,65 +638,135 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
       if (sub) { g.font = '800 52px sans-serif'; g.fillText(sub, w / 2, 268); }
     }, .8);
   }
-  // Feathered repair-patch / oil-stain decals (transparent).
+  // Feathered repair-patch / oil-stain / crack / puddle decals (transparent).
   function makePatchTexture() {
     return canvasTex(256, 256, (g, w, h) => {
       g.clearRect(0, 0, w, h);
-      g.fillStyle = 'rgba(50,52,53,.8)'; g.fillRect(18, 18, w - 36, h - 36);
-      g.save(); g.beginPath(); g.rect(18, 18, w - 36, h - 36); g.clip();
-      speckle(g, w, h, 4200, ['#2c2e2f', '#4c4f4c', '#62655e'], .55, 2); g.restore();
-      g.strokeStyle = 'rgba(18,18,18,.8)'; g.lineWidth = 7; g.strokeRect(18, 18, w - 36, h - 36);
+      const j = () => rnd(-9, 9); // irregular cut, not a perfect rectangle
+      const pts = [[18 + j(), 18 + j()], [w - 18 + j(), 18 + j()],
+                   [w - 18 + j(), h - 18 + j()], [18 + j(), h - 18 + j()]];
+      const path = () => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); };
+      g.fillStyle = 'rgba(52,54,54,.68)'; path(); g.fill();
+      g.save(); path(); g.clip();
+      speckle(g, w, h, 4600, ['#2c2e2f', '#4c4f4c', '#62655e'], .55, 2);
+      blotch(g, w, h, w * .3, h * .35, 80, 'rgba(30,32,34,A)', .35); // newer tar bleed
+      blotch(g, w, h, w * .75, h * .8, 70, 'rgba(96,94,86,A)', .3);  // older corner
+      g.restore();
+      g.strokeStyle = 'rgba(18,18,18,.72)'; g.lineWidth = 6; path(); g.stroke(); // tar seam
+      g.strokeStyle = 'rgba(150,148,138,.3)'; g.lineWidth = 2;
+      g.save(); g.translate(3, 3); path(); g.stroke(); g.restore();
+      crack(g, 40, 30, 150, 1.2, 'rgba(18,18,18,.55)', 2); // seam-edge cracking
       g.lineWidth = 1;
     }, { repeat: false });
   }
   function makeOilTexture() {
     return canvasTex(256, 256, (g, w, h) => {
       g.clearRect(0, 0, w, h);
-      for (let i = 0; i < 9; i++) blotch(g, w, h, w / 2 + rnd(-46, 46), h / 2 + rnd(-46, 46),
-        rnd(26, 72), 'rgba(12,12,15,A)', rnd(.2, .4).toFixed(2));
+      // elongated drip trail (canvas Y = travel) + pooled core
+      blobFill(g, null, w, h, blobPts(w / 2, h / 2, 52, 104, .42), 'rgba(12,12,15,.33)');
+      for (let i = 0; i < 9; i++) blotch(g, w, h, w / 2 + rnd(-40, 40), h / 2 + rnd(-70, 70),
+        rnd(22, 62), 'rgba(11,11,14,A)', rnd(.22, .42).toFixed(2));
+      g.strokeStyle = 'rgba(130,118,160,.18)'; g.lineWidth = 3; // faint sheen rim
+      g.beginPath(); g.ellipse(w / 2, h / 2, 58, 96, 0, rnd(6.3), rnd(6.3) + 1.8); g.stroke();
+      g.lineWidth = 1;
     }, { repeat: false });
   }
   function makeCrackTexture() {
     return canvasTex(256, 256, (g, w, h) => {
       g.clearRect(0, 0, w, h);
-      crack(g, 8, h / 2, 240, 0, 'rgba(16,16,16,.8)', 3);
-      crack(g, w * .45, h / 2, 110, 1.1, 'rgba(16,16,16,.6)', 2);
-      crack(g, w * .7, h / 2, 90, -1.2, 'rgba(16,16,16,.6)', 2);
+      alligator(g, w * .3, h * .34, 62, 'rgba(16,16,16,.55)');
+      crack(g, 8, h / 2, 240, 0, 'rgba(16,16,16,.82)', 3.4);
+      crack(g, w * .45, h / 2, 110, 1.1, 'rgba(16,16,16,.62)', 2.2);
+      crack(g, w * .7, h / 2, 90, -1.2, 'rgba(16,16,16,.62)', 2.2);
       // tar snake seal over part of it
-      g.strokeStyle = 'rgba(22,22,24,.85)'; g.lineWidth = 7; g.beginPath();
-      g.moveTo(20, h / 2 + 26); g.bezierCurveTo(w * .35, h / 2 - 22, w * .6, h / 2 + 30, w - 26, h / 2 - 12); g.stroke();
+      g.strokeStyle = 'rgba(20,20,22,.88)'; g.lineWidth = 8; g.lineCap = 'round'; g.beginPath();
+      g.moveTo(20, h / 2 + 30); g.bezierCurveTo(w * .35, h / 2 - 24, w * .6, h / 2 + 34, w - 26, h / 2 - 14); g.stroke();
+      g.strokeStyle = 'rgba(190,200,210,.16)'; g.lineWidth = 2; g.beginPath(); // glossy top edge
+      g.moveTo(20, h / 2 + 26); g.bezierCurveTo(w * .35, h / 2 - 28, w * .6, h / 2 + 30, w - 26, h / 2 - 18); g.stroke();
       g.lineWidth = 1;
     }, { repeat: false });
   }
-
+  // Still puddle decal (additive round 2): irregular alpha blob, dark
+  // blue-grey with sky-bright offset core. Material does the reflecting
+  // (roughness ~.06 + envMapIntensity) — keep it subtle and sparse.
+  function makePuddleTexture() {
+    return canvasTex(256, 256, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      const pts = blobPts(w / 2, h / 2, 104, 78, .36);
+      g.fillStyle = 'rgba(48,58,66,.52)'; blobPath(g, pts); g.fill();
+      const inner = pts.map(([x, y]) => [w / 2 + (x - w / 2) * .78 - 8, h / 2 + (y - h / 2) * .74 - 10]);
+      g.fillStyle = 'rgba(122,146,162,.3)'; blobPath(g, inner); g.fill(); // sky reflection
+      g.strokeStyle = 'rgba(200,216,228,.2)'; g.lineWidth = 3;
+      blobPath(g, pts.map(([x, y]) => [x - 2, y - 3])); g.stroke(); g.lineWidth = 1;
+      for (let i = 0; i < 5; i++) { // rain rings / drip ripples
+        g.strokeStyle = `rgba(210,226,238,${rnd(.14, .3).toFixed(2)})`; g.lineWidth = 1.6;
+        g.beginPath(); g.ellipse(w / 2 + rnd(-56, 56), h / 2 + rnd(-36, 36), rnd(5, 15), rnd(3, 8), 0, 0, 7); g.stroke();
+      }
+      g.lineWidth = 1;
+    }, { repeat: false });
+  }
+  // Damp wet-patch decal: feathered dark halo, no hard puddle core.
+  function makeWetTexture() {
+    return canvasTex(256, 256, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      for (let i = 0; i < 8; i++) blotch(g, w, h, w / 2 + rnd(-44, 44), h / 2 + rnd(-40, 40),
+        rnd(46, 96), 'rgba(38,44,48,A)', rnd(.16, .3).toFixed(2));
+      blotch(g, w, h, w * .42, h * .4, 64, 'rgba(150,170,186,A)', .1); // sheen hint
+    }, { repeat: false });
+  }
+  // Paired maps built once; factories above still return fresh colour maps.
+  const asphaltMaps = makeAsphaltMaps(), pavingMaps = makePavingMaps(),
+        stoneMaps = makeStonePaverMaps(), kerbMaps = makeKerbMaps(),
+        busMaps = makeBusLaneMaps(),
+        yellowMaps = makePaintMaps('#d9ae35', 'rgba(150,118,40,A)'),
+        whiteMaps = makePaintMaps('#e6e2d2', 'rgba(150,146,128,A)');
   const textures = {
-    asphalt: makeAsphaltTexture(), paving: makePavingTexture(),
-    stonePaver: makeStonePaverTexture(), kerbBW: makeKerbTexture(),
-    tactile: makeTactileTexture(), drainGrate: makeDrainGrateTexture(),
+    asphalt: asphaltMaps.map, asphaltRough: asphaltMaps.rough,
+    paving: pavingMaps.map, pavingRough: pavingMaps.rough,
+    stonePaver: stoneMaps.map, stonePaverRough: stoneMaps.rough,
+    kerbBW: kerbMaps.map, kerbBWRough: kerbMaps.rough,
+    tactile: makeTactileTexture(), tactileBar: makeTactileBarTexture(),
+    drainGrate: makeDrainGrateTexture(),
     drainCover: makeDrainCoverTexture(), manhole: makeManholeTexture(),
-    busLane: makeBusLaneTexture(),
-    yellowPaint: makePaintTexture('#d9ae35', 'rgba(150,118,40,A)'),
-    whitePaint: makePaintTexture('#e6e2d2', 'rgba(150,146,128,A)'),
+    busLane: busMaps.map, busLaneRough: busMaps.rough,
+    yellowPaint: yellowMaps.map, yellowPaintRough: yellowMaps.rough,
+    whitePaint: whiteMaps.map, whitePaintRough: whiteMaps.rough,
     patch: makePatchTexture(), oil: makeOilTexture(), crack: makeCrackTexture(),
+    puddle: makePuddleTexture(), wet: makeWetTexture(),
   };
   const std = o => new THREE.MeshStandardMaterial(o);
   const decalMat = map => std({ map, transparent: true, roughness: .95, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2 });
+  // roughnessMap carries the value (material roughness = 1 multiplier);
+  // same canvas reused as a whisper of bump so patches/joints catch light.
   const materials = {
-    asphalt: std({ map: textures.asphalt, roughness: .97 }),
-    paving: std({ map: textures.paving, roughness: .96 }),
-    stonePaver: std({ map: textures.stonePaver, roughness: .55 }), // polished granite
-    kerbBW: std({ map: textures.kerbBW, roughness: .9 }),
-    tactile: std({ map: textures.tactile, roughness: .92 }),
-    drainGrate: std({ map: textures.drainGrate, roughness: .6, metalness: .55 }),
-    drainCover: std({ map: textures.drainCover, roughness: .95 }),
+    asphalt: std({ map: textures.asphalt, roughnessMap: textures.asphaltRough, roughness: 1,
+      bumpMap: textures.asphaltRough, bumpScale: .6, envMapIntensity: .55 }),
+    paving: std({ map: textures.paving, roughnessMap: textures.pavingRough, roughness: 1,
+      bumpMap: textures.pavingRough, bumpScale: .8, envMapIntensity: .35 }),
+    stonePaver: std({ map: textures.stonePaver, roughnessMap: textures.stonePaverRough, roughness: 1,
+      envMapIntensity: .5 }), // polished granite
+    kerbBW: std({ map: textures.kerbBW, roughnessMap: textures.kerbBWRough, roughness: 1,
+      bumpMap: textures.kerbBWRough, bumpScale: .5, envMapIntensity: .4 }),
+    tactile: std({ map: textures.tactile, roughness: .92, bumpMap: textures.tactile, bumpScale: 1.2 }),
+    tactileBar: std({ map: textures.tactileBar, roughness: .92, bumpMap: textures.tactileBar, bumpScale: 1.2 }),
+    drainGrate: std({ map: textures.drainGrate, roughness: .55, metalness: .55, envMapIntensity: .8 }),
+    drainCover: std({ map: textures.drainCover, roughness: .95, bumpMap: textures.drainCover, bumpScale: .7 }),
     manhole: decalMat(textures.manhole),
-    busLane: std({ map: textures.busLane, roughness: .96, transparent: true, opacity: .94 }),
-    yellowPaintWorn: std({ map: textures.yellowPaint, roughness: .92 }),
-    whitePaintWorn: std({ map: textures.whitePaint, roughness: .92 }),
+    busLane: std({ map: textures.busLane, roughnessMap: textures.busLaneRough, roughness: 1,
+      transparent: true, opacity: .94, envMapIntensity: .5 }),
+    yellowPaintWorn: std({ map: textures.yellowPaint, roughnessMap: textures.yellowPaintRough,
+      roughness: 1, envMapIntensity: .4 }),
+    whitePaintWorn: std({ map: textures.whitePaint, roughnessMap: textures.whitePaintRough,
+      roughness: 1, envMapIntensity: .4 }),
     patch: decalMat(textures.patch),
-    oil: decalMat(textures.oil),
+    oil: std({ map: textures.oil, transparent: true, roughness: .32, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, envMapIntensity: .9 }),
     crack: decalMat(textures.crack),
+    puddle: std({ map: textures.puddle, transparent: true, roughness: .06, metalness: 0,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, envMapIntensity: 1.5 }),
+    wet: std({ map: textures.wet, transparent: true, roughness: .28, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, envMapIntensity: .9 }),
   };
 
   // ---------- bucket geometry (identical shape to coordinator v1) ----------
@@ -449,8 +840,11 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
     const iw = hw - borderW, id = hd - borderW;
     for (let c = -(iw + id); c <= iw + id; c += spacing) {
       // segment of lx+lz=c inside rect: lx in [max(-iw, c-id), min(iw, c+id)]
-      const lxA = Math.max(-iw, c - id), lxB = Math.min(iw, c + id);
+      let lxA = Math.max(-iw, c - id), lxB = Math.min(iw, c + id);
       if (lxB - lxA < .4) continue;
+      const hh = hash(cx + c * 1.7, cz - c);
+      if (hh < .1) continue; // hatch worn away entirely
+      if (hh > .82) { const cut = (lxB - lxA) * .32; if (hh > .91) lxA += cut; else lxB -= cut; } // broken hatch
       const lzA = c - lxA, lzB = c - lxB, t = lineW / 2 / Math.SQRT1_2;
       // offset perpendicular to hatch dir (1,-1)/√2 is (1,1)/√2
       const o = t * Math.SQRT1_2;
@@ -469,11 +863,14 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
       const hsh = hash(cx + lx * 3.1, cz - lx);
       if (hsh < .06) continue; // bar worn away entirely
       const u0 = hsh * 3;
-      if (hsh > .78) { // split bar with a worn gap
-        localQuad(b, f, lx - barW / 2, -length / 2, lx + barW / 2, -length * .08, y, u0, 0, u0 + .5, 1);
-        localQuad(b, f, lx - barW / 2, length * .14, lx + barW / 2, length / 2, y, u0 + .6, 0, u0 + 1.1, 1);
+      const shrink = hsh > .6 ? length * .09 * hash(lx, cx) : 0; // eroded bar ends
+      const z0 = -length / 2 + shrink, z1 = length / 2 - shrink * .6;
+      if (hsh > .68) { // split bar: worn chunk missing where tyres cross
+        const gz = (hash(lx * 2.3, cz) - .5) * length * .5, gw = length * (.14 + hash(cz, lx) * .16);
+        localQuad(b, f, lx - barW / 2, z0, lx + barW / 2, gz - gw / 2, y, u0, 0, u0 + .5, 1);
+        localQuad(b, f, lx - barW / 2, gz + gw / 2, lx + barW / 2, z1, y, u0 + .6, 0, u0 + 1.1, 1);
       } else {
-        localQuad(b, f, lx - barW / 2, -length / 2, lx + barW / 2, length / 2, y, u0, 0, u0 + 1, 1);
+        localQuad(b, f, lx - barW / 2, z0, lx + barW / 2, z1, y, u0, 0, u0 + 1, 1);
       }
     }
     return b;
@@ -482,7 +879,12 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
     const f = frame(cx, cz, rot);
     // stop line spans approach half only: MY left-hand traffic = local -X
     // half when rot = travel dir; width = full road width.
-    localQuad(b, f, -width / 2, -lineW / 2, 0, lineW / 2, y, hash(cx, cz) * 2, 0, hash(cx, cz) * 2 + width / 6, 1);
+    const u0 = hash(cx, cz) * 2, seg = width / 8;
+    for (let i = 0; i < 4; i++) { // approach half in 4 chunks, one may be gone
+      if (hash(cx + i * 3.7, cz - i) < .12) continue;
+      const lx0 = -width / 2 + i * seg, lx1 = lx0 + seg * .96;
+      localQuad(b, f, lx0, -lineW / 2, lx1, lineW / 2, y, u0 + i * seg / 3, 0, u0 + (i + 1) * seg / 3, 1);
+    }
     return b;
   }
   // Faded centre dashes along a segment; some shortened/skipped by hash.
@@ -494,34 +896,67 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
     for (let d = 1; d + dashLen * .5 < len; d += dashLen + gapLen) {
       const hsh = hash(x1 + ux * d, z1 + uz * d);
       if (hsh < .1) continue;
-      const dl = dashLen * (hsh > .8 ? .55 : 1);
+      const dl = dashLen * (hsh > .8 ? .55 : hsh > .62 ? .82 : 1);
       strip(b, x1 + ux * d, z1 + uz * d, x1 + ux * (d + dl), z1 + uz * (d + dl),
-        off, lineW / 2, y, dl, hsh * 2); // u 0..1 across dash = full wear tile
+        off + (hash(d, x1) - .5) * .05, lineW / 2 * (hsh > .9 ? .72 : 1), y, dl, hsh * 2);
     }
     return b;
   }
   // Double yellow at kerb edge (no waiting). side: +1 = right kerb (n side),
   // -1 = left kerb (MY bus-lane side). Lines inset from kerb face.
+  // Continuous line as ~5 m chunks with occasional worn gaps/shortening, so
+  // long runs don't read as freshly painted. Still one merged bucket.
+  function wornLine(b, { x1, z1, x2, z2, off, hw, y, chunk = 5, gapP = .1 }) {
+    const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz);
+    if (len < chunk) { strip(b, x1, z1, x2, z2, off, hw, y, 3, hash(x1 + off, z1) * 2); return; }
+    const ux = dx / len, uz = dz / len;
+    for (let d = 0; d < len; d += chunk) {
+      const hsh = hash(x1 + ux * d + off * 3.1, z1 + uz * d);
+      if (hsh < gapP) continue; // worn away / patched over
+      const end = Math.min(len, d + chunk * (hsh > .86 ? .62 : .985));
+      strip(b, x1 + ux * d, z1 + uz * d, x1 + ux * end, z1 + uz * end,
+        off, hw, y, 3, hsh * 2);
+    }
+  }
   function addDoubleYellow(b, { x1, z1, x2, z2, halfW, side = 1, y = LAYERS.paint } = {}) {
     for (const inset of [.26, .56])
-      strip(b, x1, z1, x2, z2, side * (halfW - inset), .055, y, 3, hash(x1, z1) * 2);
+      wornLine(b, { x1, z1, x2, z2, off: side * (halfW - inset), hw: .055, y, gapP: .08 });
     return b;
   }
   function addEdgeLine(b, { x1, z1, x2, z2, halfW, side = 1, y = LAYERS.paint, inset = .45 } = {}) {
-    strip(b, x1, z1, x2, z2, side * (halfW - inset), .09, y, 3, hash(x2, z2) * 2);
+    wornLine(b, { x1, z1, x2, z2, off: side * (halfW - inset), hw: .09, y, gapP: .12 });
     return b;
   }
   // Black/white kerb face + optional top, along segment at road edge.
+  // Round 2: built in 2.4 m tile-length pieces with tiny deterministic
+  // height/inset jitter so the kerb line is not laser-straight (settled
+  // blocks, one occasionally dropped ~2 cm). UV stays continuous in u.
   function addKerbRun(b, { x1, z1, x2, z2, halfW, side = 1, topBucket = null,
                            y0 = LAYERS.road, y1 = LAYERS.kerbTop } = {}) {
     const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz) || 1;
-    const nx = -dz / len * side, nz = dx / len * side;
-    const ex1 = x1 + nx * halfW, ez1 = z1 + nz * halfW;
-    const ex2 = x2 + nx * halfW, ez2 = z2 + nz * halfW;
-    quadFacing(b, P(ex1, y0, ez1), P(ex2, y0, ez2), P(ex2, y1, ez2), P(ex1, y1, ez1),
-      P(-nx, 0, -nz), hash(x1, z1), 0, hash(x1, z1) + len * KERB_UV_PER_M, 1);
-    if (topBucket) // .16 m kerb top, same B/W rhythm
-      strip(topBucket, x1, z1, x2, z2, side * (halfW + .08), .08, y1, 1 / KERB_UV_PER_M, hash(x1, z1));
+    const ux = dx / len, uz = dz / len, nx = -uz * side, nz = ux * side;
+    const u0 = hash(x1, z1);
+    const nSeg = Math.max(1, Math.ceil(len / 2.4));
+    let prevTop = y1, prevOff = halfW;
+    for (let i = 0; i < nSeg; i++) {
+      const d0 = i / nSeg * len, d1 = (i + 1) / nSeg * len;
+      const ax = x1 + ux * d0, az = z1 + uz * d0, bx = x1 + ux * d1, bz = z1 + uz * d1;
+      const hsh = hash(bx * 1.3, bz * 1.3);
+      const top = i === nSeg - 1 ? y1 : y1 + (hsh - .5) * .016 - (hsh > .93 ? .022 : 0);
+      const off = i === nSeg - 1 ? halfW : halfW + (hash(bz, bx) - .5) * .03;
+      quadFacing(b, P(ax + nx * prevOff, y0, az + nz * prevOff),
+        P(bx + nx * off, y0, bz + nz * off),
+        P(bx + nx * off, top, bz + nz * off),
+        P(ax + nx * prevOff, prevTop, az + nz * prevOff),
+        P(-nx, 0, -nz), u0 + d0 * KERB_UV_PER_M, 0, u0 + d1 * KERB_UV_PER_M, 1);
+      if (topBucket) // .16 m kerb top following the same jitter
+        quadFacing(topBucket, P(ax + nx * prevOff, prevTop, az + nz * prevOff),
+          P(bx + nx * off, top, bz + nz * off),
+          P(bx + nx * (off + .16), top, bz + nz * (off + .16)),
+          P(ax + nx * (prevOff + .16), prevTop, az + nz * (prevOff + .16)),
+          UP, u0 + d0 * KERB_UV_PER_M, 0, u0 + d1 * KERB_UV_PER_M, 1);
+      prevTop = top; prevOff = off;
+    }
     return b;
   }
   // Narrow uneven sidewalk: segmented slabs with deterministic height jitter
@@ -542,23 +977,63 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
       const yA = yBase + (hsh - .5) * 2 * uneven;
       const yB = yBase + (hash(bx * 1.7, bz * 1.7) - .5) * 2 * uneven;
       const tilt = (hsh - .5) * .03; // outer edge lifts/drops
+      const sunken = hsh > .92 ? -.018 : 0; // occasional settled slab
+      const wob = (hash(az * 2.1, ax * 2.1) - .5) * .14; // outer edge not ruler-straight
       quadFacing(buckets.pave,
-        P(ax + nx * halfW, yA, az + nz * halfW),
-        P(bx + nx * halfW, yB, bz + nz * halfW),
-        P(bx + nx * (halfW + width), yB + tilt, bz + nz * (halfW + width)),
-        P(ax + nx * (halfW + width), yA + tilt, az + nz * (halfW + width)),
+        P(ax + nx * halfW, yA + sunken, az + nz * halfW),
+        P(bx + nx * halfW, yB + sunken, bz + nz * halfW),
+        P(bx + nx * (halfW + width + wob), yB + tilt + sunken, bz + nz * (halfW + width + wob)),
+        P(ax + nx * (halfW + width + wob), yA + tilt + sunken, az + nz * (halfW + width + wob)),
         UP, t0 * len / 4, 0, t1 * len / 4, width / 4);
     }
     if (buckets.kerb) addKerbRun(buckets.kerb, { x1, z1, x2, z2, halfW, side });
-    if (tactile && buckets.tactile) // .4 m tactile strip, .35 m from kerb face
-      strip(buckets.tactile, x1, z1, x2, z2, side * (halfW + .5), .15, yBase + .012, .3);
-    if (drain && buckets.drain) // covered monsoon drain at sidewalk outer edge
-      strip(buckets.drain, x1, z1, x2, z2, side * (halfW + width - .3), .3, yBase + .006, 1.2);
+    if (tactile && buckets.tactile) { // .3 m tactile strip, .35 m from kerb,
+      // broken at driveway crossings / missing tiles (hash gaps per ~3 m)
+      const ux2 = dx / len, uz2 = dz / len;
+      for (let d = 0; d < len; d += 3) {
+        if (hash(x1 + ux2 * d, z1 + uz2 * d) < .14) continue;
+        const e = Math.min(len, d + 2.94);
+        strip(buckets.tactile, x1 + ux2 * d, z1 + uz2 * d, x1 + ux2 * e, z1 + uz2 * e,
+          side * (halfW + .5), .15, yBase + .012, .3);
+      }
+    }
+    if (drain && buckets.drain) { // covered monsoon drain, slab by slab with
+      // hairline gaps; an occasional open grate if buckets.grate is given
+      const ux2 = dx / len, uz2 = dz / len;
+      for (let d = 0; d < len; d += 1.2) {
+        const e = Math.min(len, d + 1.16), hsh = hash(x1 + ux2 * d * 1.9, z1 + uz2 * d * 1.9);
+        const target = (buckets.grate && hsh > .9) ? buckets.grate : buckets.drain;
+        strip(target, x1 + ux2 * d, z1 + uz2 * d, x1 + ux2 * e, z1 + uz2 * e,
+          side * (halfW + width - .3), .3, yBase + .006, 1.2, hsh);
+      }
+    }
     return buckets;
   }
   // Open drain-grate run (road edge / junction corners): repeating grates.
   function addDrainRun(b, { x1, z1, x2, z2, off = 0, width = .55, y = LAYERS.wear } = {}) {
     strip(b, x1, z1, x2, z2, off, width / 2, y, 1.1);
+    return b;
+  }
+  // Subtle damp/puddle patches scattered along a segment (bucket form, so a
+  // whole tile merges to one draw). Deterministic by position hash; sparse
+  // by default — post-rain sheen, not a flood. Bucket material:
+  // materials.wet (halos) or materials.puddle (cores); use two buckets for
+  // both. offRange = lateral offsets from centreline to scatter within.
+  function addWetPatches(b, { x1, z1, x2, z2, halfW = 5, density = .16,
+                              y = LAYERS.wear + .001, size = [1.6, 3.6] } = {}) {
+    const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz);
+    if (len < 6) return b;
+    const ux = dx / len, uz = dz / len, nx = -uz, nz = ux;
+    for (let d = 3; d < len - 2; d += 7) {
+      const hsh = hash(x1 + ux * d * 2.7, z1 + uz * d * 2.7);
+      if (hsh > density) continue;
+      const off = (hash(d, x1 + z1) - .5) * 2 * Math.max(0, halfW - 1.2);
+      const cx = x1 + ux * d + nx * off, cz = z1 + uz * d + nz * off;
+      const wdt = size[0] + hsh / Math.max(density, .01) * (size[1] - size[0]) * .5;
+      const rot = Math.atan2(ux, uz) + (hash(cz, cx) - .5) * .8;
+      const f = frame(cx, cz, rot);
+      localQuad(b, f, -wdt / 2, -wdt * .36, wdt / 2, wdt * .36, y);
+    }
     return b;
   }
   // One-call segment dressing for coordinator tile loop (opt-in flags).
@@ -571,7 +1046,12 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
     if (opts.edgeLines && buckets.line)
       for (const side of [-1, 1]) addEdgeLine(buckets.line, { x1, z1, x2, z2, halfW, side });
     if (opts.sidewalks) for (const side of [-1, 1])
-      addSidewalkRun(buckets, { x1, z1, x2, z2, halfW, side, width: opts.sidewalkWidth || 2.2 });
+      addSidewalkRun(buckets, { x1, z1, x2, z2, halfW, side, width: opts.sidewalkWidth || 2.2,
+        tactile: !!opts.tactile });
+    if (opts.wet && buckets.wet) addWetPatches(buckets.wet, { x1, z1, x2, z2, halfW });
+    if (opts.puddles && buckets.puddle)
+      addWetPatches(buckets.puddle, { x1, z1, x2, z2, halfW, density: .07, size: [1.2, 2.4],
+        y: LAYERS.wear + .003 });
     return buckets;
   }
 
@@ -604,11 +1084,17 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
     place(flatMesh(textures.oil, w, d, materials.oil), { y: LAYERS.wear + .002, ...at });
   const makeCrackDecal = ({ w = 4, d = 2, ...at } = {}) =>
     place(flatMesh(textures.crack, w, d, materials.crack), { y: LAYERS.wear + .002, ...at });
+  const makePuddle = ({ w = 2.6, d = 1.9, ...at } = {}) =>
+    place(flatMesh(textures.puddle, w, d, materials.puddle), { y: LAYERS.wear + .003, ...at });
+  const makeWetPatch = ({ w = 3.6, d = 2.8, ...at } = {}) =>
+    place(flatMesh(textures.wet, w, d, materials.wet), { y: LAYERS.wear + .001, ...at });
   // Stone-paver plaza patch (Pavilion/KLCC forecourt) as a single mesh.
   function makeStonePaverPatch({ w = 16, d = 10, ...at } = {}) {
     const tex = textures.stonePaver.clone(); tex.needsUpdate = true;
     tex.repeat.set(w / 2, d / 2); // 1 m pavers
-    const m = flatMesh(tex, w, d, std({ map: tex, roughness: .55 }));
+    const rough = textures.stonePaverRough.clone(); rough.needsUpdate = true;
+    rough.repeat.copy(tex.repeat);
+    const m = flatMesh(tex, w, d, std({ map: tex, roughnessMap: rough, roughness: 1, envMapIntensity: .7 }));
     return place(m, { y: LAYERS.sidewalk, ...at });
   }
 
@@ -616,14 +1102,15 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
     LAYERS, KERB_UV_PER_M, textures, materials,
     bucket, quad, quadFacing, bucketMesh, strip, frame, localQuad,
     addBoxJunction, addZebra, addStopLine, addDashes, addDoubleYellow,
-    addEdgeLine, addKerbRun, addSidewalkRun, addDrainRun, dressSegment,
+    addEdgeLine, addKerbRun, addSidewalkRun, addDrainRun, addWetPatches, dressSegment,
     makeArrow, makeBusLaneLettering, makeRoadNamePaint, makePaintedText,
     makeManhole, makeDrainGrate, makePatchDecal, makeOilStain, makeCrackDecal,
-    makeStonePaverPatch,
+    makePuddle, makeWetPatch, makeStonePaverPatch,
     // texture factories for coordinator variants (fresh canvas each call)
     makeAsphaltTexture, makePavingTexture, makeStonePaverTexture, makeKerbTexture,
-    makeTactileTexture, makeDrainGrateTexture, makeDrainCoverTexture,
+    makeTactileTexture, makeTactileBarTexture, makeDrainGrateTexture, makeDrainCoverTexture,
     makeManholeTexture, makeBusLaneTexture, makePaintTexture,
+    makePatchTexture, makeOilTexture, makeCrackTexture, makePuddleTexture, makeWetTexture,
     makeArrowTexture, makeBusLetteringTexture, makePaintedTextTexture,
     dispose() {
       Object.values(textures).forEach(t => t.dispose());
