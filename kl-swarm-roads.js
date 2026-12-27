@@ -1,4 +1,10 @@
-// kl-swarm-roads.js — SWARM LANE 2/7 ROADS, ROUND 2 (standalone kit).
+// kl-swarm-roads.js — SWARM LANE 2/7 ROADS, ROUND 3 (standalone kit).
+// Round 3: wet blotches were reading as dark stains — every damp/puddle/oil
+// feature is smaller, lighter and lower-alpha, with the read carried by
+// pale sky-sheen highlights + low roughness (reflection) instead of darkness.
+// Decal defaults shrunk (wet 3.6x2.8 -> 2.6x2.0 m, puddle 2.6x1.9 -> 2.0x1.5),
+// scatter density/size down. Finer aggregate speckle density up (same canvas
+// sizes). No API/signature/UV change; defaults only.
 // Round 2: paired colour+roughness maps (oil/puddles/polished tracks actually
 // catch sky reflection, dry asphalt stays matte), irregular tar-seamed
 // patches + utility trenches, alligator cracking + tar snakes, elongated oil
@@ -189,26 +195,27 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
   function makeAsphaltMaps() {
     return pairedTex(1024, 1024, (g, r, w, h) => {
       g.fillStyle = '#666965'; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 34; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(90, 320),
-        pick(['rgba(112,110,102,A)', 'rgba(66,68,66,A)', 'rgba(92,88,78,A)', 'rgba(48,50,50,A)']), rnd(.12, .3).toFixed(2));
-      speckle(g, w, h, 30000, ['#4a4d4b', '#6e716c', '#83867e', '#353837', '#97998f'], .55, 2);
-      speckle(g, w, h, 2600, ['#a8aa9e', '#2e3030'], .6, 3); // coarse exposed aggregate
+      for (let i = 0; i < 40; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(60, 220),
+        pick(['rgba(116,114,106,A)', 'rgba(76,78,76,A)', 'rgba(98,94,84,A)', 'rgba(62,64,64,A)']), rnd(.06, .16).toFixed(2));
+      speckle(g, w, h, 44000, ['#4a4d4b', '#6e716c', '#83867e', '#353837', '#97998f'], .5, 2);
+      speckle(g, w, h, 3400, ['#a8aa9e', '#2e3030'], .55, 3); // coarse exposed aggregate
       // polished wheel tracks (two soft dark bands along V = travel dir)
       for (const fx of [.27, .73]) {
-        blotch(g, w, h, w * fx, h / 2, w * .16, 'rgba(38,40,40,A)', .20);
-        blotch(r, w, h, w * fx, h / 2, w * .15, 'rgba(158,158,158,A)', .75);
+        blotch(g, w, h, w * fx, h / 2, w * .16, 'rgba(48,50,50,A)', .11);
+        blotch(r, w, h, w * fx, h / 2, w * .15, 'rgba(158,158,158,A)', .6);
       }
       // damp patches first (under patches/oil): dark halo + still puddle core
       // with a pale sky rim on one side — subtle, post-rain KL, not a flood.
       for (let i = 0; i < 2; i++) {
         const cx = rnd(w * .18, w * .82), cy = rnd(h * .18, h * .82);
-        const rx = rnd(56, 116), ry = rx * rnd(.45, .7);
-        blobFill(g, r, w, h, blobPts(cx, cy, rx * 1.45, ry * 1.5, .4), 'rgba(42,46,47,.3)', 120, .55);
+        const rx = rnd(36, 76), ry = rx * rnd(.45, .7);
+        blobFill(g, r, w, h, blobPts(cx, cy, rx * 1.3, ry * 1.35, .4), 'rgba(64,70,72,.15)', 150, .35);
         const core = blobPts(cx, cy, rx, ry, .38);
-        blobFill(g, r, w, h, core, 'rgba(56,63,68,.42)', 34, .92);
-        g.strokeStyle = 'rgba(190,205,215,.13)'; g.lineWidth = 3; // sky rim
+        blobFill(g, r, w, h, core, 'rgba(92,106,116,.24)', 56, .7);
+        g.strokeStyle = 'rgba(200,216,228,.24)'; g.lineWidth = 3; // sky rim
         blobPath(g, core.map(([x, y]) => [x - 3, y - 4])); g.stroke(); g.lineWidth = 1;
-        blotch(g, w, h, cx - rx * .3, cy - ry * .3, rx * .55, 'rgba(165,182,194,A)', .1);
+        blotch(g, w, h, cx - rx * .3, cy - ry * .3, rx * .7, 'rgba(175,194,208,A)', .2);
+        blotch(g, w, h, cx + rx * .25, cy + ry * .2, rx * .45, 'rgba(200,216,228,A)', .13);
       }
       // repair patches: irregular quad, tar seam, own aggregate + age tint.
       // One newer (near-black), one older (grey, alligator-cracked), plus a
@@ -234,9 +241,9 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
       // oil: elongated drip trails along travel + blot core + faint sheen edge
       for (let i = 0; i < 6; i++) {
         const cx = rnd(w * .1, w * .9), cy = rnd(h * .1, h * .9);
-        blobFill(g, r, w, h, blobPts(cx, cy, rnd(18, 42), rnd(46, 110), .45), 'rgba(13,13,16,.5)', 92, .8);
-        blotch(g, w, h, cx, cy, rnd(20, 44), 'rgba(10,10,13,A)', rnd(.3, .48).toFixed(2));
-        g.strokeStyle = 'rgba(120,110,150,.16)'; g.lineWidth = 3; // iridescent edge, barely there
+        blobFill(g, r, w, h, blobPts(cx, cy, rnd(14, 32), rnd(34, 80), .45), 'rgba(24,24,28,.34)', 92, .7);
+        blotch(g, w, h, cx, cy, rnd(14, 32), 'rgba(20,20,24,A)', rnd(.14, .26).toFixed(2));
+        g.strokeStyle = 'rgba(140,130,175,.28)'; g.lineWidth = 3; // iridescent edge, barely there
         g.beginPath(); g.ellipse(cx, cy, rnd(26, 48), rnd(40, 70), 0, rnd(6.3), rnd(6.3) + 1.6); g.stroke(); g.lineWidth = 1;
       }
       for (let i = 0; i < 7; i++) crack(g, rnd(80, w - 80), rnd(80, h - 80), rnd(110, 340), rnd(6.3), 'rgba(18,18,18,.55)', 2.4);
@@ -274,11 +281,11 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
       speckle(g, 256, 256, 2600, ['#c9c0aa', '#9a927c'], .45, 2); g.restore();
       g.strokeStyle = 'rgba(255,252,240,.5)'; g.lineWidth = 3; g.strokeRect(2, 2, 252, 252); g.lineWidth = 1;
       // sunken slab: pooled damp sheen in its low corner
-      blobFill(g, r, w, h, blobPts(384, 150, 105, 70, .4), 'rgba(62,66,60,.38)', 105, .6);
-      blotch(g, w, h, 360, 130, 70, 'rgba(175,190,200,A)', .12);
-      for (let i = 0; i < 20; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(40, 150),
-        pick(['rgba(84,78,64,A)', 'rgba(140,132,112,A)', 'rgba(70,84,54,A)']), rnd(.1, .26).toFixed(2));
-      speckle(g, w, h, 15000, ['#8f8674', '#beb4a0', '#7a7260', '#cfc6b2'], .5, 2);
+      blobFill(g, r, w, h, blobPts(384, 150, 76, 50, .4), 'rgba(86,92,88,.2)', 130, .45);
+      blotch(g, w, h, 362, 132, 54, 'rgba(185,202,214,A)', .2);
+      for (let i = 0; i < 20; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(34, 120),
+        pick(['rgba(92,86,72,A)', 'rgba(140,132,112,A)', 'rgba(80,94,64,A)']), rnd(.08, .2).toFixed(2));
+      speckle(g, w, h, 21000, ['#8f8674', '#beb4a0', '#7a7260', '#cfc6b2'], .5, 2);
       // chewing-gum spots + leaf stains (the KL sidewalk signature)
       for (let i = 0; i < 46; i++) {
         g.fillStyle = pick(['rgba(52,50,48,.75)', 'rgba(70,68,64,.7)', 'rgba(38,38,38,.8)']);
@@ -327,11 +334,13 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
         g.fillRect(ix * 256, iy * 256, 256, 256);
         roughFill(r, 128 + ((ix + iy) % 2) * 26); r.fillRect(ix * 256, iy * 256, 256, 256); r.globalAlpha = 1;
       }
-      speckle(g, w, h, 22000, ['#8b8474', '#d6cfbe', '#6f6a5e', '#e8e2d2', '#57534a'], .5, 2);
+      speckle(g, w, h, 30000, ['#8b8474', '#d6cfbe', '#6f6a5e', '#e8e2d2', '#57534a'], .5, 2);
       for (let i = 0; i < 10; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(40, 120), 'rgba(90,84,70,A)', .12);
       for (let i = 0; i < 4; i++) { // damp streaks running to a joint
-        const x = rnd(w); blobFill(g, r, w, h, blobPts(x, rnd(h), rnd(22, 44), rnd(80, 150), .3),
-          'rgba(74,78,72,.3)', 72, .6);
+        const x = rnd(w), yy = rnd(h);
+        blobFill(g, r, w, h, blobPts(x, yy, rnd(16, 34), rnd(56, 110), .3),
+          'rgba(92,98,94,.18)', 96, .45);
+        blotch(g, w, h, x - 8, yy - 30, 44, 'rgba(190,206,218,A)', .16); // sheen
       }
       for (let i = 0; i < 22; i++) {
         g.fillStyle = 'rgba(50,48,46,.7)';
@@ -358,7 +367,7 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
         g.fillStyle = col; g.fillRect(i * 128, 0, 128, h);
         roughFill(r, rv); r.fillRect(i * 128, 0, 128, h); r.globalAlpha = 1;
       });
-      speckle(g, w, h, 3200, ['#8a877c', '#55534c', '#c9c5b8'], .45, 2);
+      speckle(g, w, h, 4600, ['#8a877c', '#55534c', '#c9c5b8'], .45, 2);
       for (let i = 0; i < 34; i++) { // tyre scuffs / scrapes
         g.fillStyle = i % 2 ? 'rgba(20,20,22,.34)' : 'rgba(215,212,200,.3)';
         g.fillRect(rnd(w), rnd(h * .3, h * .82), rnd(12, 54), rnd(2, 6));
@@ -473,7 +482,7 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
       speckle(g, w, h, 3400, ['#7d7766', '#b0aa98', '#655f4f'], .5, 2);
       for (let i = 0; i < 9; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(20, 60), 'rgba(60,66,44,A)', .24);
       blobFill(g, null, w, h, blobPts(rnd(60, 190), rnd(34, 94), rnd(36, 62), rnd(18, 30), .4),
-        'rgba(58,64,62,.4)'); // damp sheen patch
+        'rgba(86,94,92,.22)'); // damp sheen patch
       let slot = 0;
       for (let x = 26; x < w; x += 52) for (const y of [h * .3, h * .7]) {
         slot++;
@@ -524,9 +533,9 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
       g.fillStyle = '#8e3a32'; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 26; i++) blotch(g, w, h, rnd(w), rnd(h), rnd(60, 220),
         pick(['rgba(120,52,44,A)', 'rgba(92,84,76,A)', 'rgba(64,60,56,A)']), rnd(.15, .35).toFixed(2));
-      speckle(g, w, h, 20000, ['#74302a', '#a5503f', '#5c564e', '#3c3a36'], .5, 2);
+      speckle(g, w, h, 27000, ['#74302a', '#a5503f', '#5c564e', '#3c3a36'], .5, 2);
       for (const fx of [.3, .7]) {
-        blotch(g, w, h, w * fx, h / 2, w * .15, 'rgba(34,32,30,A)', .24);
+        blotch(g, w, h, w * fx, h / 2, w * .15, 'rgba(46,44,42,A)', .14);
         blotch(r, w, h, w * fx, h / 2, w * .14, 'rgba(150,150,150,A)', .7);
       }
       // repair patch where red coat has gone entirely
@@ -537,10 +546,10 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
       g.translate(px, py); speckle(g, pw, ph, 2400, ['#333', '#5c5e5a', '#777a72'], .5, 2); g.restore();
       g.strokeStyle = 'rgba(22,22,22,.6)'; g.lineWidth = 6; g.strokeRect(px, py, pw, ph); g.lineWidth = 1;
       // damp patch + oil near the kerb side (v low = kerb in v1 bus UV)
-      blobFill(g, r, w, h, blobPts(rnd(120, 390), h * .16, rnd(70, 120), rnd(34, 54), .4),
-        'rgba(46,54,60,.42)', 46, .8);
-      blobFill(g, r, w, h, blobPts(rnd(80, 430), rnd(180, 430), rnd(20, 40), rnd(44, 90), .45),
-        'rgba(14,13,15,.5)', 92, .8);
+      blobFill(g, r, w, h, blobPts(rnd(120, 390), h * .16, rnd(48, 84), rnd(24, 40), .4),
+        'rgba(84,96,106,.24)', 64, .6);
+      blobFill(g, r, w, h, blobPts(rnd(80, 430), rnd(180, 430), rnd(15, 30), rnd(32, 66), .45),
+        'rgba(26,25,27,.34)', 92, .7);
       for (let i = 0; i < 4; i++) crack(g, rnd(50, w - 50), rnd(50, h - 50), rnd(80, 220), rnd(6.3), 'rgba(40,34,30,.5)', 2);
       g.fillStyle = 'rgba(226,184,64,.28)'; g.fillRect(0, 30, w, 9); // ghost boundary line
       g.fillStyle = 'rgba(226,184,64,.85)'; g.fillRect(0, 0, w, 20); // boundary line
@@ -663,11 +672,13 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
     return canvasTex(256, 256, (g, w, h) => {
       g.clearRect(0, 0, w, h);
       // elongated drip trail (canvas Y = travel) + pooled core
-      blobFill(g, null, w, h, blobPts(w / 2, h / 2, 52, 104, .42), 'rgba(12,12,15,.33)');
-      for (let i = 0; i < 9; i++) blotch(g, w, h, w / 2 + rnd(-40, 40), h / 2 + rnd(-70, 70),
-        rnd(22, 62), 'rgba(11,11,14,A)', rnd(.22, .42).toFixed(2));
-      g.strokeStyle = 'rgba(130,118,160,.18)'; g.lineWidth = 3; // faint sheen rim
-      g.beginPath(); g.ellipse(w / 2, h / 2, 58, 96, 0, rnd(6.3), rnd(6.3) + 1.8); g.stroke();
+      blobFill(g, null, w, h, blobPts(w / 2, h / 2, 42, 84, .42), 'rgba(26,26,30,.2)');
+      for (let i = 0; i < 9; i++) blotch(g, w, h, w / 2 + rnd(-32, 32), h / 2 + rnd(-56, 56),
+        rnd(16, 44), 'rgba(22,22,26,A)', rnd(.12, .24).toFixed(2));
+      g.strokeStyle = 'rgba(150,138,185,.32)'; g.lineWidth = 3; // sheen rim carries the read
+      g.beginPath(); g.ellipse(w / 2, h / 2, 48, 80, 0, rnd(6.3), rnd(6.3) + 1.8); g.stroke();
+      g.strokeStyle = 'rgba(190,205,220,.2)'; g.lineWidth = 2;
+      g.beginPath(); g.ellipse(w / 2 - 8, h / 2 - 14, 30, 54, 0, rnd(6.3), rnd(6.3) + 1.4); g.stroke();
       g.lineWidth = 1;
     }, { repeat: false });
   }
@@ -692,11 +703,12 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
   function makePuddleTexture() {
     return canvasTex(256, 256, (g, w, h) => {
       g.clearRect(0, 0, w, h);
-      const pts = blobPts(w / 2, h / 2, 104, 78, .36);
-      g.fillStyle = 'rgba(48,58,66,.52)'; blobPath(g, pts); g.fill();
+      const pts = blobPts(w / 2, h / 2, 88, 64, .36);
+      g.fillStyle = 'rgba(74,88,98,.34)'; blobPath(g, pts); g.fill();
       const inner = pts.map(([x, y]) => [w / 2 + (x - w / 2) * .78 - 8, h / 2 + (y - h / 2) * .74 - 10]);
-      g.fillStyle = 'rgba(122,146,162,.3)'; blobPath(g, inner); g.fill(); // sky reflection
-      g.strokeStyle = 'rgba(200,216,228,.2)'; g.lineWidth = 3;
+      g.fillStyle = 'rgba(150,174,190,.42)'; blobPath(g, inner); g.fill(); // sky reflection
+      blotch(g, w, h, w * .4, h * .38, 62, 'rgba(205,222,234,A)', .22); // bright sky pool
+      g.strokeStyle = 'rgba(210,226,238,.32)'; g.lineWidth = 3;
       blobPath(g, pts.map(([x, y]) => [x - 2, y - 3])); g.stroke(); g.lineWidth = 1;
       for (let i = 0; i < 5; i++) { // rain rings / drip ripples
         g.strokeStyle = `rgba(210,226,238,${rnd(.14, .3).toFixed(2)})`; g.lineWidth = 1.6;
@@ -709,9 +721,12 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
   function makeWetTexture() {
     return canvasTex(256, 256, (g, w, h) => {
       g.clearRect(0, 0, w, h);
-      for (let i = 0; i < 8; i++) blotch(g, w, h, w / 2 + rnd(-44, 44), h / 2 + rnd(-40, 40),
-        rnd(46, 96), 'rgba(38,44,48,A)', rnd(.16, .3).toFixed(2));
-      blotch(g, w, h, w * .42, h * .4, 64, 'rgba(150,170,186,A)', .1); // sheen hint
+      for (let i = 0; i < 6; i++) blotch(g, w, h, w / 2 + rnd(-40, 40), h / 2 + rnd(-36, 36),
+        rnd(34, 68), 'rgba(60,70,76,A)', rnd(.07, .15).toFixed(2));
+      // sheen carries it: pale sky pools offset from the damp centre
+      blotch(g, w, h, w * .42, h * .4, 58, 'rgba(172,192,206,A)', .2);
+      blotch(g, w, h, w * .58, h * .56, 42, 'rgba(198,216,228,A)', .16);
+      blotch(g, w, h, w * .36, h * .62, 30, 'rgba(215,230,240,A)', .13);
     }, { repeat: false });
   }
   // Paired maps built once; factories above still return fresh colour maps.
@@ -763,10 +778,10 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
     oil: std({ map: textures.oil, transparent: true, roughness: .32, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, envMapIntensity: .9 }),
     crack: decalMat(textures.crack),
-    puddle: std({ map: textures.puddle, transparent: true, roughness: .06, metalness: 0,
-      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, envMapIntensity: 1.5 }),
-    wet: std({ map: textures.wet, transparent: true, roughness: .28, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -2, envMapIntensity: .9 }),
+    puddle: std({ map: textures.puddle, transparent: true, opacity: .9, roughness: .06, metalness: 0,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, envMapIntensity: 1.7 }),
+    wet: std({ map: textures.wet, transparent: true, opacity: .85, roughness: .16, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, envMapIntensity: 1.35 }),
   };
 
   // ---------- bucket geometry (identical shape to coordinator v1) ----------
@@ -1019,8 +1034,8 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
   // by default — post-rain sheen, not a flood. Bucket material:
   // materials.wet (halos) or materials.puddle (cores); use two buckets for
   // both. offRange = lateral offsets from centreline to scatter within.
-  function addWetPatches(b, { x1, z1, x2, z2, halfW = 5, density = .16,
-                              y = LAYERS.wear + .001, size = [1.6, 3.6] } = {}) {
+  function addWetPatches(b, { x1, z1, x2, z2, halfW = 5, density = .13,
+                              y = LAYERS.wear + .001, size = [1.1, 2.4] } = {}) {
     const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz);
     if (len < 6) return b;
     const ux = dx / len, uz = dz / len, nx = -uz, nz = ux;
@@ -1050,7 +1065,7 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
         tactile: !!opts.tactile });
     if (opts.wet && buckets.wet) addWetPatches(buckets.wet, { x1, z1, x2, z2, halfW });
     if (opts.puddles && buckets.puddle)
-      addWetPatches(buckets.puddle, { x1, z1, x2, z2, halfW, density: .07, size: [1.2, 2.4],
+      addWetPatches(buckets.puddle, { x1, z1, x2, z2, halfW, density: .06, size: [.9, 1.8],
         y: LAYERS.wear + .003 });
     return buckets;
   }
@@ -1084,9 +1099,9 @@ export function createKLRoadKit(THREE, { seed = 27, anisotropy = 8 } = {}) {
     place(flatMesh(textures.oil, w, d, materials.oil), { y: LAYERS.wear + .002, ...at });
   const makeCrackDecal = ({ w = 4, d = 2, ...at } = {}) =>
     place(flatMesh(textures.crack, w, d, materials.crack), { y: LAYERS.wear + .002, ...at });
-  const makePuddle = ({ w = 2.6, d = 1.9, ...at } = {}) =>
+  const makePuddle = ({ w = 2.0, d = 1.5, ...at } = {}) =>
     place(flatMesh(textures.puddle, w, d, materials.puddle), { y: LAYERS.wear + .003, ...at });
-  const makeWetPatch = ({ w = 3.6, d = 2.8, ...at } = {}) =>
+  const makeWetPatch = ({ w = 2.6, d = 2.0, ...at } = {}) =>
     place(flatMesh(textures.wet, w, d, materials.wet), { y: LAYERS.wear + .001, ...at });
   // Stone-paver plaza patch (Pavilion/KLCC forecourt) as a single mesh.
   function makeStonePaverPatch({ w = 16, d = 10, ...at } = {}) {

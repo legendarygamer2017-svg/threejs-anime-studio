@@ -72,6 +72,10 @@
 // crowd comes out every load. No assets, no textures from disk — plates,
 // taxi signs and bus destination boards are tiny generated canvases.
 //
+// ROUND3 (lane A): NPCs get jointed elbows/knees (animateNPC bends them),
+// neck+shoulders, smaller head, eyes, shaped hair, grounded shoes; moto
+// rider shoulder/hem/knee-elbow pads; bicycle rider face/jersey/calf
+// detail. Extra NPC parts are mostly fine-detail (LOD-hidden >45m).
 // ROUND 2 (lane 5): richer close-up detail (door seams/wipers/projector
 // lamps, bus passengers + ad panel + door poles, lorry curtain/tanker
 // variants + chevrons, kapchai basket/chain/shocks, NPC patterned clothing
@@ -178,7 +182,7 @@ function cyl(THREE, parent, r1, r2, h, material, x = 0, y = 0, z = 0, rx = 0, ry
   m.castShadow = true; parent.add(m); return m;
 }
 function sph(THREE, parent, r, material, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {
-  const m = new THREE.Mesh(geo(THREE, `sph${r3(r)}`, () => new THREE.SphereGeometry(r, 18, 14)), material);
+  const m = new THREE.Mesh(geo(THREE, `sph${r3(r)}`, () => new THREE.SphereGeometry(r, 14, 10)), material); // ROUND3 tri cut (was 18x14)
   m.position.set(x, y, z); m.scale.set(sx, sy, sz);
   m.castShadow = true; parent.add(m); return m;
 }
@@ -736,6 +740,10 @@ function makeRider(THREE, rnd, opts = {}) {
   const torso = new THREE.Mesh(geo(THREE, 'cap0.165|0.42', () => new THREE.CapsuleGeometry(.165, .42, 4, 12)), jacket);
   torso.position.set(0, hipY + .34, hipZ + .1); torso.rotation.x = lean; torso.scale.set(1.12, 1, .78);
   torso.castShadow = true; g.add(torso);
+  // ROUND3 shoulder mass + jacket hem so torso is not a plain capsule
+  sph(THREE, g, .145, jacket, 0, hipY + .56, hipZ + .17, 1.55, .62, .85);
+  const hem = cyl(THREE, g, .175, .19, .13, jacket, 0, hipY + .06, hipZ + .03, lean, 0, 0, 14);
+  hem.scale.set(1.1, 1, .8);
   // jacket zip + reflective chest/back stripes (delivery riders especially)
   const reflM = mat(THREE, 'refl', { color: 0xd8e2e8, roughness: .4, emissive: 0x333a40 });
   box(THREE, g, .025, .4, .02, M(THREE).dark, 0, hipY + .34, hipZ + .24, lean);
@@ -749,6 +757,9 @@ function makeRider(THREE, rnd, opts = {}) {
   const visor = sph(THREE, g, .145, mat(THREE, 'visor', { color: 0x10161c, roughness: .12, metalness: .5 }), 0, headY + .03, headZ + .045, .88, .62, .9);
   visor.castShadow = false;
   if (!opts.openFace) box(THREE, g, .19, .11, .1, helmetM, 0, headY - .1, headZ + .1);
+  else box(THREE, g, .2, .025, .14, helmetM, 0, headY + .07, headZ + .16, -.18); // ROUND3 open-face peak
+  limb(THREE, g, [-.11, headY - .06, headZ + .04], [0, headY - .17, headZ + .07], .014, M(THREE).dark); // chin strap
+  limb(THREE, g, [.11, headY - .06, headZ + .04], [0, headY - .17, headZ + .07], .014, M(THREE).dark);
   box(THREE, g, .2, .035, .05, mat(THREE, 'refl', { color: 0xd8e2e8, roughness: .4, emissive: 0x333a40 }), 0, headY - .02, headZ - .15); // rear reflector strip
   box(THREE, g, .07, .03, .3, M(THREE).dark, 0, headY + .165, headZ - .01, -.12);                  // helmet centre stripe
   for (const sx of [-1, 1]) {
@@ -774,6 +785,8 @@ function makeRider(THREE, rnd, opts = {}) {
     const hip = [sx * .13, hipY, hipZ], knee = [sx * .21, .68, hipZ + .42], peg = [sx * .2, .34, hipZ + .3];
     limb(THREE, g, hip, knee, .075, pant);
     limb(THREE, g, knee, peg, .058, pant);
+    sph(THREE, g, .07, M(THREE).dark, knee[0], knee[1], knee[2] + .045, .95, 1.05, .55); // ROUND3 knee pad
+    sph(THREE, g, .055, jacket, sx * .3, hipY + .28, hipZ + .3, .8, 1, .8);              // elbow pad mass
     box(THREE, g, .1, .06, .25, mat(THREE, 'shoeD', { color: 0x222222, roughness: .85 }), sx * .2, .3, hipZ + .36);
     box(THREE, g, .105, .022, .26, M(THREE).white, sx * .2, .272, hipZ + .36); // sneaker sole
   }
@@ -956,7 +969,14 @@ export function makeNPC(THREE, opts = {}) {
   const dress = female && rnd.chance(.34), tunic = female && !dress && rnd.chance(.3);
   // torso (tapered capsule reads softer than v1's box) + hips
   const torso = new THREE.Mesh(geo(THREE, 'cap0.165|0.34', () => new THREE.CapsuleGeometry(.165, .34, 4, 14)), shirt);
-  torso.position.y = .32; torso.scale.set(1.08, 1, .72); torso.castShadow = true; hips.add(torso);
+  torso.position.y = .32; torso.scale.set(female ? 1.0 : 1.14, 1, .72); torso.castShadow = true; hips.add(torso);
+  // ROUND3 shoulders + shirt hem + neck: kills the capsule-on-hips look
+  sph(THREE, hips, .13, shirt, 0, .53, 0, female ? 1.45 : 1.62, .58, .82);
+  if (!dress && !tunic) {
+    const hem = cyl(THREE, hips, .158, .172, .15, shirt, 0, .1, 0, 0, 0, 0, 16);
+    hem.scale.set(female ? 1.0 : 1.1, 1, .74);
+  }
+  cyl(THREE, hips, .045, .055, .14, skin, 0, .62, 0, 0, 0, 0, 10); // neck
   if (elderly) hips.rotation.x = .1; // slight stoop (animateNPC only bobs y)
   if (dl > 0) {
     F(cyl(THREE, hips, .085, .1, .05, shirt, 0, .6, 0, 0, 0, 0, 14));                            // collar
@@ -977,26 +997,32 @@ export function makeNPC(THREE, opts = {}) {
     const skirt = new THREE.Mesh(new THREE.CylinderGeometry(.185, dress ? .35 : .27, dress ? .66 : .52, 16), dress ? shirt : pant);
     skirt.position.y = dress ? .0 : .04; skirt.castShadow = true; hips.add(skirt);
   } else box(THREE, hips, .3, .2, .19, pant, 0, .02, 0);
-  // head, nose, ears
-  const head = sph(THREE, hips, .135, skin, 0, .78, 0, .92, 1.08, .98);
-  sph(THREE, hips, .028, skin, 0, .76, .125, .8, 1.1, .8);
-  for (const sx of [-1, 1]) sph(THREE, hips, .032, skin, sx * .122, .78, 0, .5, .9, .7);
-  if (rnd.chance(.14)) box(THREE, hips, .17, .1, .05, mat(THREE, 'mask', { color: 0xbcd6e4, roughness: .9 }), 0, .71, .1); // face mask
-  if (rnd.chance(.16)) box(THREE, hips, .2, .045, .03, m.dark, 0, .8, .115);                      // sunglasses
+  // ROUND3 head: smaller (was r.135, ~2m tall at max scale), with eyes
+  const head = sph(THREE, hips, .122, skin, 0, .76, 0, .92, 1.12, .98);
+  sph(THREE, hips, .024, skin, 0, .735, .112, .8, 1.1, .8); // nose
+  for (const sx of [-1, 1]) sph(THREE, hips, .028, skin, sx * .11, .76, 0, .5, .9, .7); // ears
+  if (dl > 0) for (const sx of [-1, 1]) // eyes (fine detail, LOD-hidden far)
+    F(sph(THREE, hips, .0135, m.dark, sx * .044, .79, .108, 1, 1.25, .55));
+  if (dl > 1) for (const sx of [-1, 1]) // brows + mouth
+    F(box(THREE, hips, .038, .009, .01, hairM, sx * .045, .822, .11, 0, sx * .15, sx * -.08));
+  if (dl > 1) F(box(THREE, hips, .032, .008, .01,
+    mat(THREE, 'lips', { color: 0x9a5a52, roughness: .8 }), 0, .685, .112));
+  if (rnd.chance(.14)) box(THREE, hips, .155, .09, .05, mat(THREE, 'mask', { color: 0xbcd6e4, roughness: .9 }), 0, .695, .09); // face mask
+  if (rnd.chance(.16)) box(THREE, hips, .185, .042, .03, m.dark, 0, .79, .105);                      // sunglasses
   else if (dl > 0 && rnd.chance(.24)) { // spectacles: two lens rings + bridge
     for (const sx of [-1, 1]) {
-      const lens = new THREE.Mesh(geo(THREE, 'lens', () => new THREE.TorusGeometry(.042, .007, 6, 16)), m.dark);
-      lens.position.set(sx * .055, .8, .12); hips.add(F(lens));
-      if (dl > 1) limb(THREE, hips, [sx * .1, .81, .11], [sx * .125, .8, 0], .006, m.dark);
+      const lens = new THREE.Mesh(geo(THREE, 'lens', () => new THREE.TorusGeometry(.04, .007, 6, 16)), m.dark);
+      lens.position.set(sx * .05, .79, .11); hips.add(F(lens));
+      if (dl > 1) limb(THREE, hips, [sx * .092, .8, .1], [sx * .115, .79, 0], .006, m.dark);
     }
-    F(box(THREE, hips, .035, .012, .012, m.dark, 0, .81, .122));
+    F(box(THREE, hips, .032, .012, .012, m.dark, 0, .8, .112));
   }
   if (dl > 0 && female && rnd.chance(.35)) for (const sx of [-1, 1])                              // earrings
-    F(sph(THREE, hips, .016, m.chrome, sx * .128, .72, 0));
+    F(sph(THREE, hips, .015, m.chrome, sx * .117, .705, 0));
   if (dl > 0 && !female && !child && rnd.chance(.22))                                             // beard
-    F(sph(THREE, hips, .105, hairM, 0, .69, .045, .88, .85, .85));
+    F(sph(THREE, hips, .095, hairM, 0, .675, .04, .88, .85, .85));
   if (dl > 0 && rnd.chance(.18)) for (const sx of [-1, 1])                                        // earbuds
-    F(sph(THREE, hips, .02, m.white, sx * .128, .78, .01));
+    F(sph(THREE, hips, .018, m.white, sx * .117, .76, .01));
   // hair / hijab / hat — the KL mix
   const style = opts.hair ?? (female
     ? rnd.weighted([['long', 30], ['hijab', 26], ['bun', 14], ['ponytail', 12], ['short', 10], ['hat', 8]])
@@ -1005,82 +1031,104 @@ export function makeNPC(THREE, opts = {}) {
     const hijabC = rnd.pick(HIJAB);
     const hm = pattern && rnd.chance(.3) ? patternMat(THREE, hijabC, 'dots', 0xffffff)
       : new THREE.MeshStandardMaterial({ color: hijabC, roughness: .92 });
-    sph(THREE, hips, .152, hm, 0, .8, -.028, .98, 1.06, 1.0);
+    sph(THREE, hips, .14, hm, 0, .78, -.026, .98, 1.08, 1.0);
     const drape = new THREE.Mesh(geo(THREE, 'cyl0.16|0.27|0.42|16', () => new THREE.CylinderGeometry(.16, .27, .42, 16)), hm);
-    drape.position.set(0, .52, -.02); drape.castShadow = true; hips.add(drape);
+    drape.position.set(0, .5, -.02); drape.castShadow = true; hips.add(drape);
     if (dl > 0) {
       const foldM = new THREE.MeshStandardMaterial({ color: hijabC, roughness: .95 });
-      F(box(THREE, hips, .2, .045, .03, m.white, 0, .885, .1, -.35));                             // inner cap band
-      F(sph(THREE, hips, .025, m.chrome, .13, .72, .07));                                         // brooch pin
+      F(box(THREE, hips, .185, .042, .03, m.white, 0, .862, .092, -.35));                             // inner cap band
+      F(sph(THREE, hips, .025, m.chrome, .125, .7, .07));                                         // brooch pin
       for (const fx of [-.12, 0, .12])                                                            // drape folds
         F(limb(THREE, hips, [fx, .68, .13 - Math.abs(fx) * .5], [fx * 1.5, .34, .17 - Math.abs(fx) * .4], .016, foldM));
       F(box(THREE, hips, .13, .34, .025, hm, .17, .42, -.1, .08, 0, -.1));                        // shawl tail over shoulder
     }
   } else {
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(.143, 18, 12, 0, Math.PI * 2, 0, Math.PI * .58), hairM);
-    cap.position.set(0, .805, -.014); cap.castShadow = true; hips.add(cap);
-    if (style === 'long') box(THREE, hips, .24, .52, .09, hairM, 0, .52, -.13, .06);
-    if (style === 'bun') sph(THREE, hips, .078, hairM, 0, .9, -.1);
-    if (style === 'ponytail') limb(THREE, hips, [0, .88, -.12], [.03, .42, -.2], .05, hairM);
+    const cap = new THREE.Mesh(geo(THREE, 'haircap', () =>
+      new THREE.SphereGeometry(.132, 18, 12, 0, Math.PI * 2, 0, Math.PI * .6)), hairM);
+    cap.position.set(0, .78, -.013); cap.scale.set(.96, 1.05, 1); cap.castShadow = true; hips.add(cap);
+    if (style === 'long') { // ROUND3 shaped back hair + side locks, not a slab
+      const back = new THREE.Mesh(geo(THREE, 'cap0.115|0.34', () => new THREE.CapsuleGeometry(.115, .34, 4, 12)), hairM);
+      back.position.set(0, .5, -.125); back.scale.set(1.12, 1, .48); back.rotation.x = .07;
+      back.castShadow = true; hips.add(back);
+      if (dl > 0) for (const sx of [-1, 1])
+        F(limb(THREE, hips, [sx * .105, .78, -.02], [sx * .125, .48, -.05], .032, hairM));
+    }
+    if (style === 'bun') sph(THREE, hips, .072, hairM, 0, .875, -.095);
+    if (style === 'ponytail') { limb(THREE, hips, [0, .855, -.11], [.02, .58, -.18], .048, hairM);
+      limb(THREE, hips, [.02, .58, -.18], [.045, .36, -.16], .034, hairM); }
     if (style === 'cap') {
       const cm = new THREE.MeshStandardMaterial({ color: rnd.pick(SHIRTS), roughness: .9 });
-      cyl(THREE, hips, .148, .152, .085, cm, 0, .885, 0, 0, 0, 0, 16);
-      box(THREE, hips, .19, .025, .17, cm, 0, .845, .18);
+      cyl(THREE, hips, .136, .14, .08, cm, 0, .862, 0, 0, 0, 0, 16);
+      box(THREE, hips, .175, .022, .16, cm, 0, .825, .165);
     }
     if (style === 'hat') { // bucket / sun hat for the midday glare
       const hm2 = new THREE.MeshStandardMaterial({ color: rnd.pick([0xe8dfc8, 0x2c3e50, 0x8a6a4a, 0xf0ead8]), roughness: .95 });
-      cyl(THREE, hips, .145, .16, .13, hm2, 0, .9, 0, 0, 0, 0, 16);
-      cyl(THREE, hips, .26, .28, .025, hm2, 0, .845, 0, 0, 0, 0, 20);
+      cyl(THREE, hips, .133, .148, .12, hm2, 0, .878, 0, 0, 0, 0, 16);
+      cyl(THREE, hips, .24, .26, .025, hm2, 0, .825, 0, 0, 0, 0, 20);
     }
     if (style === 'songkok') { // black songkok / white kopiah
       const sm = new THREE.MeshStandardMaterial({ color: rnd.chance(.7) ? 0x14151a : 0xf4f4ee, roughness: .85 });
-      cyl(THREE, hips, .128, .142, .11, sm, 0, .905, -.01, .06, 0, 0, 18);
-      cyl(THREE, hips, .128, .128, .02, sm, 0, .965, -.017, .06, 0, 0, 18);
+      cyl(THREE, hips, .117, .13, .105, sm, 0, .88, -.01, .06, 0, 0, 18);
+      cyl(THREE, hips, .117, .117, .02, sm, 0, .938, -.017, .06, 0, 0, 18);
     }
     if (dl > 0 && female && (style === 'long' || style === 'ponytail') && rnd.chance(.4))
-      F(sph(THREE, hips, .028, new THREE.MeshStandardMaterial({ color: rnd.pick(SHIRTS), roughness: .7 }), .1, .88, -.06)); // hair clip
+      F(sph(THREE, hips, .028, new THREE.MeshStandardMaterial({ color: rnd.pick(SHIRTS), roughness: .7 }), .095, .855, -.06)); // hair clip
   }
-  // arms: sleeve upper + skin forearm + hand, jointed at shoulder for swing
+  // ROUND3 arms: shoulder joint + elbow joint (animateNPC bends elbow)
   const mkArm = sx => {
-    const j = new THREE.Group(); j.position.set(sx * .21, .52, 0); hips.add(j);
-    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(.055, .2, 3, 10), shirt);
-    upper.position.y = -.15; upper.castShadow = true; j.add(upper);
-    const fore = new THREE.Mesh(geo(THREE, 'cap0.045|0.2', () => new THREE.CapsuleGeometry(.045, .2, 3, 10)), skin);
-    fore.position.set(0, -.42, .02); fore.rotation.x = -.18; fore.castShadow = true; j.add(fore);
-    sph(THREE, j, .05, skin, 0, -.58, .06);
+    const j = new THREE.Group(); j.position.set(sx * .205, .52, 0); hips.add(j);
+    const upper = new THREE.Mesh(geo(THREE, 'cap0.052|0.18', () => new THREE.CapsuleGeometry(.052, .18, 3, 10)), shirt);
+    upper.position.y = -.13; upper.castShadow = true; j.add(upper);
+    if (dl > 1) F(cyl(THREE, j, .056, .058, .05, shirt, 0, -.24, 0, 0, 0, 0, 10)); // sleeve cuff
+    const elbow = new THREE.Group(); elbow.position.set(0, -.27, 0);
+    elbow.rotation.x = -.25; j.add(elbow);
+    const fore = new THREE.Mesh(geo(THREE, 'cap0.042|0.18', () => new THREE.CapsuleGeometry(.042, .18, 3, 10)), skin);
+    fore.position.set(0, -.13, .01); fore.castShadow = true; elbow.add(fore);
+    const hand = sph(THREE, elbow, .048, skin, 0, -.3, .03, .82, 1.18, .5);
+    hand.castShadow = true;
     if (dl > 0 && sx < 0 && rnd.chance(.4)) { // wristwatch on the left arm
-      cyl(THREE, j, .052, .052, .035, m.dark, 0, -.52, .045, -.18, 0, 0, 12);
-      F(box(THREE, j, .045, .02, .045, m.chrome, 0, -.52, .095));
+      cyl(THREE, elbow, .048, .048, .035, m.dark, 0, -.24, .02, 0, 0, 0, 12);
+      F(box(THREE, elbow, .042, .02, .042, m.chrome, 0, -.24, .062));
     }
     if (dl > 0 && sx > 0 && female && rnd.chance(.3)) // bangle
-      F(cyl(THREE, j, .05, .05, .018, mat(THREE, 'gold', { color: 0xd8a830, roughness: .3, metalness: .8 }), 0, -.5, .04, -.18, 0, 0, 12));
+      F(cyl(THREE, elbow, .047, .047, .018, mat(THREE, 'gold', { color: 0xd8a830, roughness: .3, metalness: .8 }), 0, -.23, .02, 0, 0, 0, 12));
     j.rotation.z = sx * .1;
-    return j;
+    return [j, elbow];
   };
-  const armL = mkArm(-1), armR = mkArm(1);
-  // legs + shoes (sandals / sneakers / heels by outfit)
+  const [armL, elbowL] = mkArm(-1), [armR, elbowR] = mkArm(1);
+  // ROUND3 legs: thigh + knee joint + calf shin; shoes reach the ground
+  // (r2 soles floated ~8cm). Dress = bare legs, tunic/shorts as before.
   const shorts = !dress && !tunic && rnd.chance(.2);
   const mkLeg = sx => {
     const j = new THREE.Group(); j.position.set(sx * .1, .02, 0); hips.add(j);
-    const leg = new THREE.Mesh(geo(THREE, 'cap0.068|0.62', () => new THREE.CapsuleGeometry(.068, .62, 3, 10)), shorts ? skin : pant);
-    leg.position.y = -.42; leg.castShadow = true; j.add(leg);
-    if (shorts) { const sh = new THREE.Mesh(new THREE.CapsuleGeometry(.082, .16, 3, 10), pant); sh.position.y = -.14; j.add(sh); }
+    const thighM = dress || shorts ? skin : pant;
+    const thigh = new THREE.Mesh(geo(THREE, 'cap0.072|0.32', () => new THREE.CapsuleGeometry(.072, .32, 3, 10)), thighM);
+    thigh.position.y = -.22; thigh.castShadow = true; j.add(thigh);
+    if (shorts) { const sh = new THREE.Mesh(geo(THREE, 'cap0.084|0.15', () => new THREE.CapsuleGeometry(.084, .15, 3, 10)), pant);
+      sh.position.y = -.13; sh.castShadow = true; j.add(sh); }
+    const shin = new THREE.Group(); shin.position.set(0, -.46, 0);
+    shin.rotation.x = .12; j.add(shin);
+    const calf = new THREE.Mesh(geo(THREE, 'cap0.052|0.3', () => new THREE.CapsuleGeometry(.052, .3, 3, 10)),
+      dress || shorts ? skin : pant);
+    calf.position.set(0, -.19, -.012); calf.scale.set(.92, 1, 1.05); calf.castShadow = true; shin.add(calf);
     const shoeM = new THREE.MeshStandardMaterial({ color: rnd.pick([0x222222, 0xf0f0f0, 0x8a4a2a, 0x3355aa, 0xc94f4f]), roughness: .8 });
-    if (dress && rnd.chance(.4)) { box(THREE, j, .09, .035, .22, shoeM, 0, -.86, .05); box(THREE, j, .07, .07, .05, shoeM, 0, -.9, -.04); }
+    if (dress && rnd.chance(.4)) { box(THREE, shin, .085, .03, .21, shoeM, 0, -.455, .05);
+      box(THREE, shin, .065, .075, .045, shoeM, 0, -.485, -.04); }
     else if (dl > 0 && rnd.chance(.22)) { // sandals / slippers with straps
-      box(THREE, j, .11, .03, .25, shoeM, 0, -.885, .055);
-      box(THREE, j, .1, .025, .05, shoeM, 0, -.845, .1, -.4);
-      limb(THREE, j, [0, -.85, .13], [0, -.82, .02], .014, shoeM);
+      box(THREE, shin, .105, .028, .24, shoeM, 0, -.5, .055);
+      box(THREE, shin, .095, .022, .05, shoeM, 0, -.462, .1, -.4);
+      limb(THREE, shin, [0, -.468, .13], [0, -.44, .02], .013, shoeM);
     } else {
-      box(THREE, j, .11, .07, .25, shoeM, 0, -.86, .055);
+      box(THREE, shin, .105, .065, .24, shoeM, 0, -.462, .055);
+      if (dl > 1) F(sph(THREE, shin, .052, shoeM, 0, -.468, .165, .95, .55, 1)); // rounded toe
       if (dl > 0) { // white sole + sock cuff
-        F(box(THREE, j, .115, .025, .26, m.white, 0, -.9, .055));
-        if (dl > 1) F(cyl(THREE, j, .055, .06, .09, m.white, 0, -.78, 0, 0, 0, 0, 10));
+        F(box(THREE, shin, .11, .024, .25, m.white, 0, -.502, .055));
+        if (dl > 1) F(cyl(THREE, shin, .052, .057, .09, m.white, 0, -.37, -.01, 0, 0, 0, 10));
       }
     }
-    return j;
+    return [j, shin];
   };
-  const legL = mkLeg(-1), legR = mkLeg(1);
+  const [legL, shinL] = mkLeg(-1), [legR, shinR] = mkLeg(1);
   // carried things — one "hold" wins the right arm; bags ride the left
   let hold = null, umbrella = null;
   const roll = opts.hold ?? (elderly && rnd.chance(.55) ? 'cane'
@@ -1164,14 +1212,14 @@ export function makeNPC(THREE, opts = {}) {
     if (dl > 0 && tote) F(box(THREE, armL, .2, .1, .12, m.white, -.06, -.42, .02));               // parcel in tote
   }
   if (rnd.chance(.12)) cyl(THREE, armL, .04, .032, .13, m.white, 0, -.6, .08, 0, 0, 0, 12); // coffee cup
-  const scale = child ? rnd(.62, .74) : rnd(.93, 1.06);
+  const scale = child ? rnd(.6, .72) : rnd(.92, 1.03); // ROUND3 ~1.71-1.91m adults
   g.scale.setScalar(scale);
   fine.forEach(noShadow);
   return {
-    g, hips, armL, armR, legL, legR, head, umbrella, hold,
+    g, hips, armL, armR, elbowL, elbowR, legL, legR, shinL, shinR, head, umbrella, hold,
     kind: 'npc', female, child, elderly, school, style, pattern,
     phase: rnd(6.28), speed: child ? rnd(1.3, 2.1) : elderly ? rnd(.65, 1.0) : rnd(1.05, 1.85),
-    dims: { hw: .3, hl: .3, h: 1.78 * scale },
+    dims: { hw: .3, hl: .3, h: 1.86 * scale },
     detailParts: fine, lod: { fine: 45, hide: 260 },
   };
 }
@@ -1199,7 +1247,12 @@ export function animateNPC(n, time, speedScale = 1) {
   const t = time * 5.4 * n.speed * speedScale + n.phase;
   const sw = Math.sin(t);
   n.legL.rotation.x = sw * .62; n.legR.rotation.x = -sw * .62;
+  // ROUND3 knee bend peaks through forward swing (heel-back only)
+  if (n.shinL) n.shinL.rotation.x = .1 + .68 * Math.max(0, -Math.cos(t));
+  if (n.shinR) n.shinR.rotation.x = .1 + .68 * Math.max(0, Math.cos(t));
   n.armL.rotation.x = -sw * .5;
+  if (n.elbowL) n.elbowL.rotation.x = -.3 - .22 * Math.max(0, sw);
+  if (n.elbowR && !n.hold) n.elbowR.rotation.x = -.3 - .22 * Math.max(0, -sw);
   if (!n.hold) n.armR.rotation.x = sw * .5;
   else if (n.hold === 'umbrella' && n.umbrella) {
     n.umbrella.rotation.z = Math.sin(time * 1.7 + n.phase) * .05;
@@ -1326,12 +1379,23 @@ export function makeBicycleRider(THREE, opts = {}) {
     torso.position.set(0, .3, .1); torso.rotation.x = .52; torso.scale.set(1.08, 1, .74);
     torso.castShadow = true; person.add(torso);
     if (dl > 0) box(THREE, fine, .3, .05, .02, mat(THREE, 'refl', { color: 0xd8e2e8, roughness: .4, emissive: 0x333a40 }), 0, 1.34, -.28, .52);
-    head = sph(THREE, person, .135, skin, 0, .66, .32, .92, 1.08, .98);
+    cyl(THREE, person, .045, .055, .13, skin, 0, .55, .27, .45, 0, 0, 10); // ROUND3 neck
+    sph(THREE, person, .125, jersey, 0, .5, .2, 1.55, .6, .85);            // shoulders
+    head = sph(THREE, person, .125, skin, 0, .66, .32, .92, 1.12, .98);
+    sph(THREE, person, .023, skin, 0, .635, .432, .8, 1.1, .8);            // nose
+    if (dl > 0) for (const sx of [-1, 1])
+      noShadow(sph(THREE, person, .013, m.dark, sx * .044, .685, .428, 1, 1.25, .55)); // eyes
+    if (dl > 0) { // jersey zip + rear pockets (camera mostly sees the back)
+      noShadow(box(THREE, person, .022, .42, .018, m.dark, 0, .32, .285, .52));
+      for (const px of [-.09, .09])
+        noShadow(box(THREE, person, .13, .15, .03, jersey, px, .18, -.045, .52));
+    }
     if (opts.helmet ?? rnd.chance(.75)) { // vented cycling helmet + straps
       const helmM = new THREE.MeshStandardMaterial({ color: rnd.pick(HELMET_COLORS), roughness: .3, metalness: .15 });
-      const helm = new THREE.Mesh(geo(THREE, 'helmcap', () => new THREE.SphereGeometry(.152, 18, 12, 0, Math.PI * 2, 0, Math.PI * .55)), helmM);
+      const helm = new THREE.Mesh(geo(THREE, 'helmcap2', () => new THREE.SphereGeometry(.144, 18, 12, 0, Math.PI * 2, 0, Math.PI * .55)), helmM);
       helm.position.set(0, .7, .3); helm.rotation.x = .35; helm.scale.set(.95, .9, 1.12); helm.castShadow = true; person.add(helm);
-      if (dl > 0) for (const hx of [-.07, 0, .07]) F2(box(THREE, person, .035, .02, .2, m.dark, hx, .79, .3, .35));
+      if (dl > 0) for (const hx of [-.09, -.045, 0, .045, .09]) F2(box(THREE, person, .028, .018, .2, m.dark, hx, .785, .3, .35)); // vents
+      if (dl > 0) F2(box(THREE, person, .16, .035, .03, mat(THREE, 'refl', { color: 0xd8e2e8, roughness: .4, emissive: 0x333a40 }), 0, .72, .155, .35)); // rear reflector
       for (const sx of [-1, 1]) limb(THREE, person, [sx * .12, .68, .3], [sx * .05, .54, .36], .011, m.dark);
     } else {
       const hair = new THREE.Mesh(geo(THREE, 'helmcap', () => new THREE.SphereGeometry(.143, 18, 12, 0, Math.PI * 2, 0, Math.PI * .58)),
@@ -1355,8 +1419,11 @@ export function makeBicycleRider(THREE, opts = {}) {
       const j = new THREE.Group(); j.position.set(sx * .11, .02, .02); person.add(j);
       limb(THREE, j, [0, 0, 0], [sx * .03, -.36, .3], .078, shortsM);                              // thigh
       const shin = new THREE.Group(); shin.position.set(sx * .03, -.36, .3); j.add(shin);
-      limb(THREE, shin, [0, 0, 0], [sx * .02, -.4, -.14], .055, skin);                             // shin
+      limb(THREE, shin, [0, 0, 0], [sx * .02, -.4, -.14], .052, skin);                             // shin
+      sph(THREE, shin, .062, skin, sx * .008, -.13, -.075, .85, 1.35, .9);                         // ROUND3 calf
+      sph(THREE, shin, .058, shortsM, sx * .015, -.02, .01, 1, .8, 1);                             // shorts hem/knee
       box(THREE, shin, .1, .06, .26, mat(THREE, 'shoeD', { color: 0x222222, roughness: .85 }), sx * .03, -.43, -.1);
+      sph(THREE, shin, .05, mat(THREE, 'shoeD', { color: 0x222222, roughness: .85 }), sx * .03, -.438, .015, .95, .55, 1); // toe
       box(THREE, shin, .105, .022, .27, m.white, sx * .03, -.468, -.1);
       return [j, shin];
     };

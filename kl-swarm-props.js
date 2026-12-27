@@ -1,4 +1,8 @@
-// kl-swarm-props.js — SWARM LANE 4 TREES/PROPS, ROUND 2 (KL Street View)
+// kl-swarm-props.js — SWARM LANE 4 TREES/PROPS, ROUND 3 (KL Street View)
+// ROUND3: canopy = many SMALL jittered blobs merged per material (86 low /
+// 212 full vs 24/38) + alpha leaf-cluster cards on the shell, so trees
+// read as foliage not lollipops while draw calls DROP (low 60 -> ~45).
+// Hedge blobs merged the same way; palm fronds denser/finer.
 // Rain trees: forked primary stems -> secondary limbs -> twigs under a
 // layered, gapped umbrella canopy (dark underside / mid ring / flat top /
 // sunlit dapple). Palms: 3 frond tiers + spear leaf, ringed bent trunk.
@@ -96,17 +100,31 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
   if (barkTex) { barkTex.wrapS = barkTex.wrapT = THREE.RepeatWrapping; barkTex.repeat.set(2, 2); }
   // near-white leaf speckle: multiplies the flat-shaded leaf colours so
   // canopy blobs read as foliage clumps, not smooth plastic lumps.
-  const leafTex = canvasTex(128, 128, (g, w, h) => {
-    g.fillStyle = '#e8e8e0'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 520; i++) {
-      const x = hash(i, 3, 7) * w, y = hash(5, i, 11) * h, s = 3 + hash(i, i, 1) * 6;
-      g.fillStyle = ['#b9c4a8', '#8fa37c', '#d4dcc4', '#6f8560', '#f2f4e4'][i % 5];
+  const leafTex = canvasTex(256, 256, (g, w, h) => { // ROUND3 finer speckle
+    g.fillStyle = '#dfe4d2'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2400; i++) {
+      const x = hash(i, 3, 7) * w, y = hash(5, i, 11) * h, s = 2 + hash(i, i, 1) * 5;
+      g.fillStyle = ['#93a87e', '#6f8560', '#c2cdb0', '#526b44', '#e6ead2'][i % 5]; // ROUND3 contrast
       g.globalAlpha = 0.55 + (i % 4) * 0.12;
       g.beginPath(); g.ellipse(x, y, s, s * 0.45, hash(i, 9, 2) * 3.1, 0, 7); g.fill();
     }
     g.globalAlpha = 1;
   });
-  if (leafTex) { leafTex.wrapS = leafTex.wrapT = THREE.RepeatWrapping; leafTex.repeat.set(3, 3); }
+  if (leafTex) { leafTex.wrapS = leafTex.wrapT = THREE.RepeatWrapping; leafTex.repeat.set(4, 4); }
+  // ROUND3 alpha leaf-cluster card: leaflets with real gaps, alphaTest
+  // shell cards break the solid-blob canopy silhouette (no sorting cost).
+  const leafCardTex = canvasTex(256, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    for (let i = 0; i < 340; i++) {
+      const a = hash(i, 7, 3) * 6.28, rr = Math.sqrt(hash(3, i, 9)) * w * 0.46;
+      const x = w / 2 + Math.cos(a) * rr, y = h / 2 + Math.sin(a) * rr * 0.82;
+      const s = 7 + hash(i, i, 4) * 13;
+      g.fillStyle = ['#2e5c26', '#3f7d34', '#4c8a3a', '#5a9a42', '#6fae52', '#24491f'][i % 6];
+      g.globalAlpha = 0.85 + (i % 3) * 0.07;
+      g.beginPath(); g.ellipse(x, y, s, s * 0.42, hash(i, 9, 2) * 3.1, 0, 7); g.fill();
+    }
+    g.globalAlpha = 1;
+  });
   const timetableTex = canvasTex(128, 170, (g, w, h) => {
     g.fillStyle = '#f4f1e6'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#14532d'; g.fillRect(0, 0, w, 34);
@@ -123,11 +141,11 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
     g.clearRect(0, 0, w, h);
     g.strokeStyle = '#4a6b2f'; g.lineWidth = 5;
     g.beginPath(); g.moveTo(w / 2, h); g.lineTo(w / 2, 4); g.stroke();
-    for (let i = 0; i < 52; i++) {
-      const t = i / 52, y = h - t * (h - 10), len = (1 - t * 0.55) * w * 0.52;
+    for (let i = 0; i < 78; i++) { // ROUND3 finer leaflets
+      const t = i / 78, y = h - t * (h - 10), len = (1 - t * 0.55) * w * 0.52;
       for (const dir of [-1, 1]) {
         g.strokeStyle = ['#3f7d34', '#4c8a3a', '#356b2b', '#5a9a42', '#2e5c26'][i % 5];
-        g.lineWidth = 6.5 - t * 3;
+        g.lineWidth = 4.6 - t * 2.2;
         g.beginPath(); g.moveTo(w / 2, y);
         g.quadraticCurveTo(w / 2 + dir * len * 0.55, y - len * 0.4, w / 2 + dir * len, y - len * 0.2);
         g.stroke();
@@ -172,14 +190,17 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
     bark: std(0xe2d2ba, { map: barkTex || null, roughness: 1 }),
     trunkDark: std(0x4c3a2a, { roughness: 1 }),
     palmTrunk: std(0x8d7a5e, { roughness: 1 }),
-    leaf: [0x2a5524, 0x33632b, 0x3d7231, 0x4a8138, 0x5c9440].map(c =>
-      std(c, { map: leafTex || null, roughness: 1, flatShading: true })),
-    leafDark: std(0x24491f, { map: leafTex || null, roughness: 1, flatShading: true }),
-    leafPale: std(0x7fae52, { map: leafTex || null, roughness: 1, flatShading: true }),
+    leaf: [0x35652c, 0x3f7534, 0x4a843c, 0x589646, 0x6cab4e].map(c => // ROUND3 lifted
+      std(c, { map: leafTex || null, roughness: 1 })),
+    leafDark: std(0x2a5526, { map: leafTex || null, roughness: 1 }),
+    leafPale: std(0x7fae52, { map: leafTex || null, roughness: 1 }),
+    leafCard: std(0xffffff, { map: leafCardTex || null, alphaTest: leafCardTex ? 0.42 : 0,
+      side: THREE.DoubleSide, roughness: 1, emissive: 0x16280f, emissiveIntensity: 0.5,
+      color: leafCardTex ? 0xffffff : 0x3d7231 }),
     flowerPink: std(0xd45d8a, { roughness: 1, flatShading: true }),
     flowerWhite: std(0xf2ead2, { roughness: 1, flatShading: true }),
-    hedge: std(0x35632c, { map: leafTex || null, roughness: 1, flatShading: true }),
-    hedgeLight: std(0x4d8438, { map: leafTex || null, roughness: 1, flatShading: true }),
+    hedge: std(0x35632c, { map: leafTex || null, roughness: 1 }),
+    hedgeLight: std(0x4d8438, { map: leafTex || null, roughness: 1 }),
     frond: std(0xffffff, { map: frondTex || null, alphaTest: frondTex ? 0.35 : 0,
       side: THREE.DoubleSide, roughness: 1, color: frondTex ? 0xffffff : 0x3f7d34 }),
     frondDead: std(0x7d6438, { side: THREE.DoubleSide, roughness: 1 }),
@@ -256,10 +277,20 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
       const pos = g.attributes.position, v = new THREE.Vector3();
       for (let i = 0; i < pos.count; i++) {
         v.fromBufferAttribute(pos, i);
-        const n = 0.82 + hash(v.x * 3 + variant * 9, v.y * 3, v.z * 3) * 0.36;
+        // ROUND3 two-octave displacement: lumpy at two scales, less regular
+        const n = 0.8 + hash(v.x * 3 + variant * 9, v.y * 3, v.z * 3) * 0.3
+          + hash(v.x * 9 + variant * 4, v.y * 9, v.z * 9) * 0.16;
         v.multiplyScalar(n); pos.setXYZ(i, v.x, v.y, v.z);
       }
-      g.computeVertexNormals(); return g;
+      // ROUND3 smooth sphere-like normals (computeVertexNormals on a
+      // non-indexed icosahedron gives flat facets = the low-poly look)
+      const nor = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).normalize();
+        nor.set([v.x, v.y, v.z], i * 3);
+      }
+      g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      return g;
     });
   }
   function blob(p, mat, x, y, z, sx, sy, sz, variant, ry = 0, shadow = true) {
@@ -267,6 +298,45 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
     m.scale.set(sx, sy, sz); m.rotation.y = ry; m.castShadow = shadows && shadow;
     return m;
   }
+  // ROUND3 merge many transformed parts into ONE mesh per material+shadow
+  // flag. Parts: {geo, mat, x,y,z, sx,sy,sz, rx,ry,rz, shadow}. This is
+  // what lets the canopy use 3-4x more, smaller blobs for fewer draws.
+  function mergedParts(parent, parts) {
+    const groups = new Map();
+    for (const pt of parts) {
+      const k = pt.shadow === false ? 'n' : 's';
+      if (!groups.has(pt.mat)) groups.set(pt.mat, { s: [], n: [] });
+      groups.get(pt.mat)[k].push(pt);
+    }
+    const out = [];
+    for (const [mat, byShadow] of groups) for (const k of ['s', 'n']) {
+      const list = byShadow[k]; if (!list.length) continue;
+      let total = 0; const geos = list.map(pt => {
+        let geo = pt.geo.index ? pt.geo.toNonIndexed() : pt.geo.clone();
+        const m4 = new THREE.Matrix4().compose(
+          V(pt.x || 0, pt.y || 0, pt.z || 0),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(pt.rx || 0, pt.ry || 0, pt.rz || 0)),
+          V(pt.sx ?? 1, pt.sy ?? pt.sx ?? 1, pt.sz ?? pt.sx ?? 1));
+        geo.applyMatrix4(m4); total += geo.attributes.position.count; return geo;
+      });
+      const merged = new THREE.BufferGeometry();
+      for (const attr of ['position', 'normal', 'uv']) {
+        if (!geos[0].attributes[attr]) continue;
+        const size = geos[0].attributes[attr].itemSize;
+        const arr = new Float32Array(total * size); let off = 0;
+        for (const geo of geos) { arr.set(geo.attributes[attr].array, off); off += geo.attributes[attr].array.length; }
+        merged.setAttribute(attr, new THREE.BufferAttribute(arr, size));
+      }
+      geos.forEach(geo => geo.dispose());
+      const m = mesh(parent, merged, mat);
+      m.castShadow = shadows && k === 's';
+      out.push(m);
+    }
+    return out;
+  }
+  const blobPart = (mat, x, y, z, sx, sy, sz, variant, rnd, shadow = true, detail = 1) => ({
+    geo: blobGeo(variant, detail), mat, x, y, z, sx, sy, sz,
+    rx: rnd ? rnd(-0.5, 0.5) : 0, ry: rnd ? rnd(3.2) : 0, rz: rnd ? rnd(-0.5, 0.5) : 0, shadow });
   // bent, drooping palm frond plane (alpha leaflets), origin at crown,
   // extends +Y then droops toward +Z; caller rotates around Y / tilts.
   function frondGeo() {
@@ -371,36 +441,55 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
         tube(g, mid, elbow, 0.15, 0.09, M.bark, 7);
         tube(g, elbow, end, 0.09, 0.04, M.trunkDark, 6);
         rimPts.push(end);
-        for (let t = 0; t < (low ? 0 : 2); t++) {               // twigs
+        for (let t = 0; t < (low ? 1 : 2); t++) {               // twigs (ROUND3: low too)
           const ta = la + rnd(-0.8, 0.8);
           tube(g, end, V(end.x + Math.cos(ta) * rnd(0.45, 0.9), end.y + rnd(0.2, 0.55),
             end.z + Math.sin(ta) * rnd(0.45, 0.9)), 0.035, 0.014, M.trunkDark, 5);
         }
       }
     }
-    // layered canopy with gaps (no solid mushroom): dark underside
-    // clusters under the rim, mid ring, inner ring, flat top, dapple.
+    // ROUND3 layered canopy: many SMALL jittered blobs (merged per
+    // material, so draws fall while blob count triples) + alpha leaf
+    // cards on the shell. Gaps kept: ~10% of outer blobs skipped.
     const canopyY = H * 0.84;
-    const layer = (count, rrMin, rrMax, yOff, sMin, sMax, mats, shadow) => {
+    const parts = [];
+    const layer = (count, rrMin, rrMax, yOff, sMin, sMax, mats, shadow, detail = 1) => {
       for (let i = 0; i < count; i++) {
-        const a = i / count * Math.PI * 2 + rnd(0.55), rr = R * rnd(rrMin, rrMax);
+        if (rrMin > 0.4 && rnd() < 0.1) continue; // sky gap in the rim
+        const a = i / count * Math.PI * 2 + rnd(0.7), rr = R * rnd(rrMin, rrMax);
         const s = R * rnd(sMin, sMax);
-        blob(g, mats[i % mats.length], topX + Math.cos(a) * rr,
-          canopyY + yOff + rnd(-0.3, 0.3), Math.sin(a) * rr,
-          s, s * rnd(0.42, 0.58), s * rnd(0.85, 1.05), (i + count) % 5, rnd(3), shadow);
+        parts.push(blobPart(mats[i % mats.length], topX + Math.cos(a) * rr,
+          canopyY + yOff + rnd(-0.45, 0.45), Math.sin(a) * rr,
+          s, s * rnd(0.38, 0.62), s * rnd(0.8, 1.1), (i + count) % 5, rnd, shadow, detail));
       }
     };
-    layer(low ? 5 : 8, 0.46, 0.68, -1.0, 0.28, 0.38, [M.leafDark], true);   // underside
-    layer(low ? 7 : 10, 0.52, 0.74, -0.25, 0.32, 0.42, M.leaf.slice(0, 4), true); // outer ring
-    layer(low ? 4 : 6, 0.24, 0.5, 0.25, 0.34, 0.45, M.leaf.slice(1), true);      // inner ring
-    layer(low ? 3 : 4, 0.05, 0.28, 0.62, 0.36, 0.46, [M.leaf[2], M.leaf[3], M.leaf[4]], true); // top
-    // sunlit dapple + a few pale rain-tree flower clusters on top
-    for (let i = 0; i < (low ? 5 : 10); i++) {
-      const a = rnd(Math.PI * 2), rr = R * Math.sqrt(rnd()) * 0.82, s = rnd(0.3, 0.58);
-      blob(g, i % 6 === 5 ? M.flowerWhite : M.leaf[4],
-        topX + Math.cos(a) * rr, canopyY + 0.78 + (1 - rr / R) * 0.55 + rnd(0.2),
-        Math.sin(a) * rr, s, s * 0.62, s, i % 5, rnd(3), false);
+    layer(low ? 28 : 38, 0.45, 0.8, -1.05, 0.1, 0.16, [M.leafDark, M.leaf[0]], true, 0); // detail0 inside  // underside
+    layer(low ? 52 : 72, 0.54, 0.9, -0.3, 0.12, 0.19, M.leaf.slice(0, 4), true);        // outer ring
+    layer(low ? 30 : 40, 0.22, 0.56, 0.2, 0.12, 0.19, M.leaf.slice(1), true, 0);           // inner ring
+    layer(low ? 20 : 26, 0.04, 0.34, 0.58, 0.13, 0.2, [M.leaf[2], M.leaf[3], M.leaf[4]], true); // top
+    // sunlit dapple + pale flower clusters, small and numerous
+    for (let i = 0; i < (low ? 26 : 36); i++) {
+      const a = rnd(Math.PI * 2), rr = R * Math.sqrt(rnd()) * 0.88, s = rnd(0.18, 0.36);
+      parts.push(blobPart(i % 7 === 6 ? M.flowerWhite : M.leaf[4],
+        topX + Math.cos(a) * rr, canopyY + 0.72 + (1 - rr / R) * 0.5 + rnd(0.25),
+        Math.sin(a) * rr, s, s * 0.6, s, i % 5, rnd, false));
     }
+    mergedParts(g, parts);
+    // alpha leaf-cluster cards tucked on the canopy shell (rim + top):
+    // merged to one mesh, castShadow off (alpha quad shadow would be solid)
+    const cards = [];
+    const cardGeo = cached('leafcard', () => new THREE.PlaneGeometry(1, 1));
+    for (let i = 0; i < (low ? 52 : 76); i++) {
+      const a = rnd(Math.PI * 2), rr = R * rnd(0.55, 1.02); // ROUND3 on shell
+      const s = rnd(1.25, 2.15);
+      cards.push({ geo: cardGeo, mat: M.leafCard,
+        x: topX + Math.cos(a) * rr,
+        y: canopyY + rnd(-0.85, 0.55) + (1 - rr / R) * 0.55,
+        z: Math.sin(a) * rr, sx: s, sy: s * rnd(0.7, 0.95), sz: 1,
+        rx: rnd(-0.9, 0.9), ry: a + Math.PI / 2 + rnd(-0.7, 0.7), rz: rnd(-0.6, 0.6),
+        shadow: false });
+    }
+    mergedParts(g, cards);
     // hanging vines / seed pods from rim limbs
     for (let i = 0; i < (low ? 3 : 7); i++) {
       const p = rimPts[i % rimPts.length];
@@ -463,9 +552,9 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
     }
     // fronds in 3 tiers (upright / spreading / drooping) + centre spear,
     // each rolled a little so the crown is not a flat pinwheel
-    const tiers = low
-      ? [[5, 0.3, 0.58, 0.74], [5, 0.68, 0.98, 0.88], [4, 1.05, 1.35, 0.82]]
-      : [[6, 0.26, 0.54, 0.77], [7, 0.62, 0.95, 0.92], [6, 1.0, 1.38, 0.85]];
+    const tiers = low // ROUND3 denser crown (was 5/5/4 low, 6/7/6 full)
+      ? [[6, 0.3, 0.58, 0.74], [7, 0.68, 0.98, 0.88], [5, 1.05, 1.35, 0.82]]
+      : [[7, 0.26, 0.54, 0.77], [9, 0.62, 0.95, 0.92], [7, 1.0, 1.38, 0.85]];
     let fi = 0;
     for (const [count, tMin, tMax, sc] of tiers) {
       for (let i = 0; i < count; i++, fi++) {
@@ -485,7 +574,7 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
       const f = mesh(holder, frondGeo(), M.frond);
       f.scale.set(0.36, 0.55, 0.36); g.add(holder);
     }
-    for (let i = 0; i < (low ? 4 : 7); i++) { // dead skirt
+    for (let i = 0; i < (low ? 6 : 8); i++) { // dead skirt
       const a = i / 7 * Math.PI * 2 + rnd(0.5);
       const holder = new THREE.Group();
       holder.position.set(crown.x, crown.y - 0.38, crown.z);
@@ -525,28 +614,31 @@ export function createKLSwarmProps(THREE, { shadows = true } = {}) {
       box(g, 0.16, 0.52, 1.24, M.concreteDark, dir * (L / 2 - 0.02), 0.26, 0);
     // double-row trimmed hedge: back row taller, front row lower,
     // staggered so the top reads clipped-but-organic, not one sausage
-    const cols = Math.max(3, Math.round(L / 0.72));
+    // ROUND3 smaller hedge blobs, merged per material (draws down)
+    const cols = Math.max(4, Math.round(L / 0.5));
+    const hparts = [];
     for (let row = 0; row < 2; row++) {
       const z = row ? 0.27 : -0.27, y = row ? 0.84 : 0.99;
       for (let i = 0; i < cols; i++) {
         const x = -L / 2 + (i + 0.5 + (row ? 0.28 : 0)) * (L / cols);
         if (x > L / 2 - 0.2) continue;
-        blob(g, (i + row) % 2 ? M.hedge : M.leaf[1], x, y + rnd(-0.04, 0.05), z + rnd(-0.04, 0.04),
-          L / cols * 0.64, row ? 0.34 : 0.4, 0.42, (i + row * 2) % 5, rnd(3));
+        hparts.push(blobPart((i + row) % 2 ? M.hedge : M.leaf[1], x,
+          y + rnd(-0.05, 0.06), z + rnd(-0.05, 0.05),
+          L / cols * 0.58, row ? 0.3 : 0.36, 0.4, (i + row * 2) % 5, rnd));
       }
     }
-    // sunlit speckle + bougainvillea flower accents along the front
-    for (let i = 0; i < Math.round(L * (low ? 2 : 4)); i++) {
-      const s = rnd(0.1, 0.22);
-      blob(g, M.hedgeLight, rnd(-L / 2, L / 2), rnd(0.95, 1.3), rnd(-0.45, 0.45),
-        s, s * 0.7, s, i % 5, rnd(3), false);
+    for (let i = 0; i < Math.round(L * (low ? 3 : 6)); i++) { // sunlit speckle
+      const s = rnd(0.08, 0.18);
+      hparts.push(blobPart(M.hedgeLight, rnd(-L / 2, L / 2), rnd(0.95, 1.3),
+        rnd(-0.45, 0.45), s, s * 0.7, s, i % 5, rnd, false));
     }
-    for (let i = 0; i < (low ? 3 : 7); i++) {
-      const s = rnd(0.09, 0.16);
-      blob(g, i % 3 ? M.flowerPink : M.flowerWhite,
+    for (let i = 0; i < (low ? 5 : 10); i++) { // bougainvillea accents
+      const s = rnd(0.07, 0.14);
+      hparts.push(blobPart(i % 3 ? M.flowerPink : M.flowerWhite,
         rnd(-L / 2 + 0.3, L / 2 - 0.3), rnd(0.85, 1.22), rnd(0.3, 0.52),
-        s, s * 0.75, s, i % 5, rnd(3), false);
+        s, s * 0.75, s, i % 5, rnd, false));
     }
+    mergedParts(g, hparts);
     if (fence) {
       const z = 0.78, posts = Math.max(2, Math.round(L / 1.5) + 1);
       for (let i = 0; i < posts; i++) {

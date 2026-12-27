@@ -588,22 +588,34 @@ export function createKLOsmCity(THREE, { scene, data, seed = 26, renderer = null
       m4.compose(V3(pr.x, 1.55 * sc, pr.z), q.identity(), V3(sc, sc, sc)); im.setMatrixAt(i, m4);
     });
     if (trees.length) {
-      const canopy = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.45, 1),
-        new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), trees.length * 3);
+      // Round 3: 7 smaller gapped clumps + angled branches (still 2 instanced
+      // draws) so canopies read as foliage masses, not 3 plastic lollipops.
+      const BLOBS = 7;
+      const canopy = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.05, 1),
+        new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), trees.length * BLOBS);
+      const branches = new THREE.InstancedMesh(new THREE.CylinderGeometry(.045, .09, 2.1, 6), M.trunk, trees.length * 3);
       const col = new THREE.Color();
       trees.forEach((pr, i) => {
         const sc = .8 + hash(pr.x, pr.z) * .55;
+        for (let k = 0; k < BLOBS; k++) {
+          const a = hash(pr.x + k * 3.1, pr.z - k) * 6.28;
+          const rr = k === 0 ? 0 : (0.55 + hash(pr.z + k, pr.x) * 1.05) * sc;
+          const y = (4.15 + hash(pr.x - k, pr.z + k) * 1.15 + (k === 0 ? .55 : 0)) * sc;
+          eu.set(hash(pr.x + k, pr.z) * .7, a, hash(pr.z, pr.x + k) * .7); q.setFromEuler(eu);
+          const cs = sc * (k === 0 ? .92 : .52 + hash(pr.x * 2 + k, pr.z) * .34);
+          m4.compose(V3(pr.x + Math.cos(a) * rr, y, pr.z + Math.sin(a) * rr), q, V3(cs * 1.18, cs * .72, cs));
+          canopy.setMatrixAt(i * BLOBS + k, m4);
+          col.setHSL(.29 + hash(pr.z + k, pr.x) * .055, .46, .16 + hash(pr.x, pr.z + k) * .13);
+          canopy.setColorAt(i * BLOBS + k, col);
+        }
         for (let k = 0; k < 3; k++) {
-          const a = hash(pr.x + k, pr.z) * 6.28, rr = k ? .85 * sc : 0;
-          eu.set(0, a, 0); q.setFromEuler(eu);
-          const cs = sc * (k ? .68 : 1);
-          m4.compose(V3(pr.x + Math.cos(a) * rr, (4.35 + (k ? .35 : .75)) * sc, pr.z + Math.sin(a) * rr), q, V3(cs, cs * .88, cs));
-          canopy.setMatrixAt(i * 3 + k, m4);
-          col.setHSL(.3 + hash(pr.z + k, pr.x) * .04, .42, .19 + hash(pr.x, pr.z + k) * .09);
-          canopy.setColorAt(i * 3 + k, col);
+          const a = hash(pr.x + k * 7, pr.z) * 6.28;
+          eu.set(Math.cos(a) * .72, 0, Math.sin(a) * .72); q.setFromEuler(eu);
+          m4.compose(V3(pr.x + Math.sin(a) * .62 * sc, 3.55 * sc, pr.z + Math.cos(a) * .62 * sc), q, V3(sc, sc, sc));
+          branches.setMatrixAt(i * 3 + k, m4);
         }
       });
-      canopy.castShadow = true; g.add(canopy);
+      canopy.castShadow = true; branches.castShadow = true; g.add(canopy, branches);
       // planter ring at tree base
       inst(new THREE.CylinderGeometry(.85, .95, .42, 12), M.curb, trees, (pr, i, im) => {
         m4.compose(V3(pr.x, .21, pr.z), q.identity(), V3(1, 1, 1)); im.setMatrixAt(i, m4);
